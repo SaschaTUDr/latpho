@@ -1,0 +1,77 @@
+\documentclass[10pt]{article}
+
+\usepackage{luacode}
+\usepackage{polyglossia}
+\usepackage[
+	a4paper,
+	top=10mm,
+	height=287mm,
+	left=15mm,
+	width=195mm,
+]{geometry}
+\usepackage{tikz}
+\usepackage[code=Code39,X=0.5mm,H=0.8cm]{makebarcode}
+\usepackage{pdfrender}
+\usepackage[outline,pdftex]{contour}
+
+\setdefaultlanguage{latvian}
+\setmainfont{Fira Sans}[
+	BoldFont=Fira Sans Heavy,
+	ItalicFont=Fira Sans Light,
+]
+\newfontfamily\lcdfont{seg7}
+
+\frenchspacing
+\setlength\parskip{0pt}
+\setlength\parindent{0pt}
+
+\contourlength{0.6pt}
+
+\begin{luacode*}
+function merge_data(codes, block)
+	if block == "T" then
+		problems = {"A", "B", "C"}
+	elseif block == "E" then
+		problems = {"D", "E"}
+	else
+		problems = {"A", "B", "C", "D", "E"}
+	end
+
+	for code in io.lines(codes) do
+		for i, problem in ipairs(problems) do
+			local lcdcode = code
+			local barcode = code .. problem
+			if block == "B" then
+				lcdcode = [[ \color{white}\contour{black!50}{8888} ]]
+				barcode = "8888" .. problem
+			end
+			local page = {
+				[[ \begin{tikzpicture}[x=1cm,y=1cm] ]],
+				[[ 	\draw[help lines,step=0.5cm] (0.5,-0.5) grid(17.5,-24.5); ]],
+				[[ 	\draw(0,0)rectangle(18,-25); ]],
+				[[ 	\path ]],
+				[[ 		(1,0.8) node[anchor=west]{\Large\bf TĪRRAKSTS} ]],
+				[[		(17,0.8) node[anchor=east]{\Large\emph{UZDEVUMS}\hspace{0.5em}\textbf{ ]] .. problem .. [[ }} ]],
+				[[ 		(9,0.8) node[anchor=east,inner xsep=2mm]{\Large\emph{KODS}} ]],
+				[[ 		(9,0.8) node[anchor=west,inner xsep=2mm]{\huge\lcdfont ]] .. lcdcode .. [[ }; ]],
+				[[ 	\path(9,-26.3) node{\barcode{ ]] .. barcode .. [[ }}; ]],
+				[[ 	\fill[even odd rule] ]],
+				[[ 		(0.4,0.8) circle(0.4) circle(0.2) ]],
+				[[ 		(17.7,0.8) circle(0.3) (0.4,-26.3) circle(0.3); ]],
+				[[ \end{tikzpicture}% ]],
+				[[ \clearpage ]]
+			}
+			tex.sprint(page)
+			tex.sprint(page)
+		end
+	end
+end
+\end{luacode*}
+
+\begin{document}
+\pagestyle{empty}
+
+\luaexec{merge_data("2027_9.csv", "E")}
+% \luaexec{merge_data("blank.csv", "B")}
+
+\end{document}
