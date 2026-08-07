@@ -4,101 +4,224 @@ import sys, os.path
 import argparse
 import cv2
 import numpy as np
-
-def is_within_zones(cx: float, cy: float, zones: list) -> bool:
-    '''Checks whether the potential marker is within expected zone'''
-    res = False
-
-    for zone in zones:
-        res = res or (zone['xmin'] < cx < zone['xmax'] and zone['ymin'] < cy < zone['ymax'])
-
-    return res
+import pyzbar.pyzbar as pyzbar
 
 
-def find_markers(img: np.array, dpi: int) -> list:
+class config:
+    marker_zones_x = (0., 0.16, 0.84, 1.)
+    marker_zones_y = (0., 0.08, 0.92, 1.)
+
+    # All the following values are in px at 300 dpi
+    # ROI are in format (x, y, w, h)
+    paper_size = (2480, 3508)
+    marker_size = 59
+    markers = np.array([
+        [208, 167],
+        [2274, 167],
+        [208, 3355]
+    ], dtype=np.float32)
+    id_roi = (1265, 132, 56, 69)
+    barcode_roi = (650, 3260, 1181, 189)
+
+    # Segment boundaries (a-d, values in mm)
+    segments = (np.array([
+        [ # a
+            [1.47726, 0.37016],
+            [1.91148, 0.00000],
+            [3.66262, 0.00000],
+            [3.98295, 0.37016],
+            [3.54872, 0.74744],
+            [1.80471, 0.74744]
+        ],
+        [ # b
+            [4.02566, 0.42711],
+            [4.34599, 0.79727],
+            [4.11108, 2.48434],
+            [3.68397, 2.86161],
+            [3.36364, 2.48434],
+            [3.59143, 0.79727]
+        ],
+        [ # c
+            [3.66974, 2.96839],
+            [3.99007, 3.34567],
+            [3.75516, 5.02562],
+            [3.32093, 5.40289],
+            [3.00060, 5.02562],
+            [3.23551, 3.34567]
+        ],
+        [ # d
+            [1.19252, 5.08256],
+            [2.94366, 5.08256],
+            [3.26399, 5.45984],
+            [2.83688, 5.83000],
+            [1.09287, 5.83000],
+            [0.76542, 5.45984]
+        ],
+        [ # e
+            [1.06439, 2.96839],
+            [1.38472, 3.34567],
+            [1.14981, 5.02562],
+            [0.72271, 5.40289],
+            [0.40238, 5.02562],
+            [0.63729, 3.34567]
+        ],
+        [ # f
+            [1.42031, 0.42711],
+            [1.74064, 0.79727],
+            [1.50573, 2.48434],
+            [1.07863, 2.86161],
+            [0.75830, 2.48434],
+            [0.99321, 0.79727]
+        ],
+        [ # g
+            [1.54844, 2.54128],
+            [3.29958, 2.54128],
+            [3.61991, 2.91144],
+            [3.19280, 3.29584],
+            [1.43455, 3.29584],
+            [1.11422, 2.91144]
+        ]
+    ], dtype=np.float32) / 25.4 * 300).round().astype(np.int32)
+
+    # Segments enabled for digits 0-9
+    digits = np.array([
+        [True, True, True, True, True, True, False],
+        [False, True, True, False, False, False, False],
+        [True, True, False, True, True, False, True],
+        [True, True, True, True, False, False, True],
+        [False, True, True, False, False, True, True],
+        [True, False, True, True, False, True, True],
+        [True, False, True, True, True, True, True],
+        [True, True, True, False, False, False, False],
+        [True, True, True, True, True, True, True],
+        [True, True, True, True, False, True, True]
+    ], dtype=bool)
+
+
+def get_zone(contour: list, zones: list) -> int:
+    '''Determines the zone of the potential marker'''
+    for i, zone in enumerate(zones):
+        res_c = True
+        for point in contour:
+            res_c = res_c and (zone['xmin'] < point[0,0] < zone['xmax'] and zone['ymin'] < point[0,1] < zone['ymax'])
+        if res_c:
+            return i
+    return -1
+
+
+def find_markers(img: np.array) -> list:
     '''Locates fiducial markers in the image'''
-    # img = cv2.adaptiveThreshold(
-    #     img, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
-    #     cv2.THRESH_BINARY_INV, 11, 2)
-    _, img = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-
     height, width = img.shape
     if height < width:
         raise RuntimeError('TODO: Fix orientation')
+    min_marker_area = (0.8 * config.marker_size * width / config.paper_size[0])**2
+
+    _, img = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+
+    kernel = np.ones((5,5),np.uint8)
+    img = cv2.morphologyEx(img, cv2.MORPH_OPEN, kernel)
 
     contours, _ = cv2.findContours(img, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     marker_zones = [
-        {'xmin': 0, 'xmax': 0.16 * width, 'ymin': 0, 'ymax': 0.08 * height},
-        {'xmin': 0.84 * width, 'xmax': width, 'ymin': 0, 'ymax': 0.08 * height},
-        {'xmin': 0, 'xmax': 0.16 * width, 'ymin': 0.92 * height, 'ymax': height},
-        {'xmin': 0.84 * width, 'xmax': width, 'ymin': 0.92 * height, 'ymax': height}
+        {
+            'xmin': 0,
+            'xmax': config.marker_zones_x[1] * width,
+            'ymin': 0,
+            'ymax': config.marker_zones_y[1] * height
+        },
+        {
+            'xmin': config.marker_zones_x[2] * width,
+            'xmax': width,
+            'ymin': 0,
+            'ymax': config.marker_zones_y[1] * height
+        },
+        {
+            'xmin': 0,
+            'xmax': config.marker_zones_x[1] * width,
+            'ymin': config.marker_zones_y[2] * height,
+            'ymax': height
+        },
+        {
+            'xmin': config.marker_zones_x[2] * width,
+            'xmax': width,
+            'ymin': config.marker_zones_y[2] * height,
+            'ymax': height
+        }
     ]
     markers = []
 
     for contour in contours:
-        area = cv2.contourArea(contour)
+        contour_len = cv2.arcLength(contour, True)
+        contour = cv2.approxPolyDP(contour, 0.03 * contour_len, True)
+        if len(contour) != 4:
+            continue
 
-        # Diameter from 4 mm to 10 mm
-        d_range = np.array([5.5, 8.5]) / 25.4 * dpi
-        area_range = np.pi * d_range ** 2 / 4.
-        if area_range[0] < area < area_range[1]:
-            circularity = 4 * np.pi * area / cv2.arcLength(contour, True)**2
+        zone = get_zone(contour, marker_zones)
+        if zone < 0 or cv2.contourArea(contour) < min_marker_area:
+            continue
 
-            if circularity > 0.7:
-                mm = cv2.moments(contour)
-                cx = mm['m10'] / mm['m00']
-                cy = mm['m01'] / mm['m00']
-                r = np.sqrt(area / np.pi)
+        mm = cv2.moments(contour)
+        cx = mm['m10'] / mm['m00']
+        cy = mm['m01'] / mm['m00']
+        markers.append([cx, cy, zone])
 
-                if is_within_zones(cx, cy, marker_zones):
-                    markers.append({
-                        'c': (cx, cy),
-                        'r': r,
-                        'area': area,
-                        'circ': circularity
-                    })
-
-    return markers
+    return np.array(markers, dtype=np.float32)
 
 
-def align_image(img: np.ndarray, markers: list) -> np.ndarray:
+def align_image(img: np.ndarray, markers: np.ndarray) -> np.ndarray:
     '''Aligns the image to the template'''
     if len(markers) != 3:
         raise ValueError(f'Expected 3 markers, got {len(markers)}.')
 
-    # A4 size at 300 dpi
-    a4_size = (2480, 3508)
-
-    # Reference positions of markers at 300 dpi
-    ref_markers = np.array([
-        [19.07, 14.09],
-        [192.07, 14.09],
-        [19.07, 285.09]
-    ], dtype=np.float32) * 300 / 25.4
-
-    # Actual positions of markers in the scanned image
-    markers = sorted(markers, key=lambda m: m['area'], reverse=True)
-    actual_markers = np.array([m['c'] for m in markers], dtype=np.float32)
-    cross =\
-        (actual_markers[1, 0] - actual_markers[0, 0]) *\
-        (actual_markers[2, 1] - actual_markers[0, 1]) -\
-        (actual_markers[1, 1] - actual_markers[0, 1]) *\
-        (actual_markers[2, 0] - actual_markers[0, 0])
-
-    # (top-left, top-right, bottom-left)
-    # CAUTION: left-handed CS in use
-    if cross < 0:
-        actual_markers[[1, 2]] = actual_markers[[2, 1]]
-
-    mm = cv2.getAffineTransform(actual_markers, ref_markers)
-    dst = cv2.warpAffine(img, mm, a4_size, borderValue=255)
+    # Determining, which marker is which
+    if np.min(markers[:,2]) < 0.5:
+        markers = markers[markers[:,2].argsort(),:-1]
+    else:
+        markers = markers[markers[:,2].argsort()[::-1],:-1]
+  
+    mm = cv2.getAffineTransform(markers, config.markers)
+    dst = cv2.warpAffine(img, mm, config.paper_size, borderValue=255)
     return dst
+
+
+def get_digit(roi: np.ndarray) -> int:
+    '''Reads the digit from selected ROI'''
+    fill = np.empty((len(config.segments),), dtype=bool)
+    for i, segment in enumerate(config.segments):
+        mask = np.zeros(roi.shape, dtype=np.uint8)
+        cv2.fillConvexPoly(mask, segment, 255)
+        masked_roi = cv2.bitwise_and(roi, mask)
+        area = cv2.contourArea(segment)
+        fill[i] = (np.sum(masked_roi / 255.) / area) > 0.5
+
+    for i, digit in enumerate(config.digits):
+        if np.all(fill == digit):
+            return i
+
+    raise ValueError('Could not recognise the digit.')
+    return -1
+
+
+def get_id(img: np.ndarray) -> str:
+    '''Reads the id from selected ROI'''
+    _, img = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    
+    x, y, w, h = config.id_roi
+    digits = [get_digit(img[y:y+h, x+n*w:x+(n+1)*w]) for n in range(4)]
+
+    return ''.join(map(str, digits))
+
+
+def get_barcode(img: np.ndarray) -> str:
+    x, y, w, h = config.barcode_roi
+    dcode = pyzbar.decode(img[y:y+h, x:x+w], symbols=[pyzbar.ZBarSymbol.CODE39])[0]
+    
+    return dcode.data.decode().strip()
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('FILE', help='scanned image')
-    parser.add_argument('--dpi', help='resolution of the scan', type=int)
     args = parser.parse_args()
 
     if os.path.isfile(args.FILE):
@@ -106,19 +229,22 @@ def main() -> int:
     else:
         print(f'(EE) File {args.FILE} does not exist.')
         return 1
-    dpi = args.dpi if args.dpi else 300
-    print(f'Processing {filename} at {dpi} dpi.')
+    print(f'Processing {filename}.')
 
     img = cv2.imread(filename, cv2.IMREAD_GRAYSCALE)
 
-    markers = find_markers(img, dpi)
-    for marker in markers:
-        print(f'o = {marker['circ']:.2f}, d = {2*marker['r']:.1f}')
-    # aligned_img = align_image(img, markers)
+    markers = find_markers(img)
+    aligned_img = align_image(img, markers)
+
+    id = get_id(aligned_img)
+    print(f'ID: {id}')
+
+    code = get_barcode(aligned_img)
+    print(f'Barcode: {code}')
 
     # cv2.imwrite('/tmp/out.png', aligned_img)
     # cv2.namedWindow('out', cv2.WINDOW_NORMAL)
-    # cv2.imshow('out', aligned_img)
+    # cv2.imshow('out', id_img)
     # cv2.waitKey(0)
 
     return 0
