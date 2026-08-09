@@ -126,6 +126,7 @@ def find_markers(img: np.array) -> list:
         raise OrientationError('Portrait orientation expected, but width > height')
     min_marker_area = (0.8 * config.marker_size * width / config.paper_size[0])**2
 
+    _, img = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     kernel = np.ones((5,5),np.uint8)
     img = cv2.morphologyEx(img, cv2.MORPH_OPEN, kernel)
 
@@ -214,19 +215,28 @@ def get_digit(roi: np.ndarray) -> int:
 def get_id(img: np.ndarray) -> str:
     '''Reads the id from selected ROI'''
     x, y, w, h = config.id_roi
+    img = img[y:y+h, x:x+4*w]
+    _, img = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     digits = [get_digit(img[y:y+h, x+n*w:x+(n+1)*w]) for n in range(4)]
 
     return ''.join(map(str, digits))
 
 
 def get_barcode(img: np.ndarray) -> str:
-    x, y, w, h = config.barcode_roi
-    roi = cv2.bitwise_not(img[y:y+h, x:x+w])
-    dcode = pyzbar.decode(roi, symbols=[pyzbar.ZBarSymbol.CODE39])
+    # x, y, w, h = config.barcode_roi
+    # roi = img[y:y+h, x:x+w]
+    dcode = pyzbar.decode(img, symbols=[pyzbar.ZBarSymbol.CODE39])
     if len(dcode) != 1:
-        raise BarcodeError('Could not locate a single barcode')
+        raise BarcodeError(f'Expected one barcode, got {len(dcode)}')
 
     return dcode[0].data.decode().strip()
+
+
+def process(filename: str):
+    img = cv2.imread(filename, cv2.IMREAD_GRAYSCALE)
+    img = cv2.GaussianBlur(img, (5,5), 0)
+
+    return img
 
 
 def main() -> int:
@@ -241,16 +251,14 @@ def main() -> int:
         return 1
     print(f'(II) Processing {filename}.', file=sys.stderr)
 
-    img = cv2.imread(filename, cv2.IMREAD_GRAYSCALE)
-    _, img = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-
-    markers = find_markers(img)
-    img = align_image(img, markers)
-
+    img = process(filename)
     code = get_barcode(img)
     student_id, problem = code[:-1], code[-1]
+
     if student_id == 8888:
         print('(II) Barcode 8888 detected', file=sys.stderr)
+        markers = find_markers(img)
+        img = align_image(img, markers)
         student_id = get_id(img)
     print(student_id, problem)
 
