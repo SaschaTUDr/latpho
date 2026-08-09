@@ -10,7 +10,7 @@
 	width=195mm,
 ]{geometry}
 \usepackage{tikz}
-\usepackage[code=Code39,X=0.5mm,H=0.8cm]{makebarcode}
+\usepackage[code=Code39,X=0.4mm,H=0.8cm]{makebarcode}
 \usepackage{pdfrender}
 \usepackage[outline,pdftex]{contour}
 
@@ -50,8 +50,8 @@ function merge_data(codes, block)
 				[[ 	\draw[help lines,step=0.5cm] (0.5,-0.5) grid(17.5,-24.5); ]],
 				[[ 	\draw(0,0)rectangle(18,-25); ]],
 				[[ 	\path ]],
-				[[ 		(1,0.577) node[anchor=base west]{\Large\emph{TĪRRAKSTS}} ]],
-				[[		(17,0.577) node[anchor=base east]{\Large\emph{UZDEVUMS}\hspace{0.5em}\textbf{ ]] .. problem .. [[ }} ]],
+				[[ 		(17,0.577) node[anchor=base east]{\Large\emph{TĪRRAKSTS}} ]],
+				[[		(1,0.577) node[anchor=base west]{\Large\emph{UZDEVUMS}\hspace{0.5em}\textbf{ ]] .. problem .. [[ }} ]],
 				[[ 		(9,0.577) node[anchor=base east,inner xsep=2mm]{\Large\emph{KODS}} ]],
 				[[ 		(9,0.457) node[anchor=base west,inner xsep=2mm]{\huge\lcdfont ]] .. lcdcode .. [[ }; ]],
 				[[ 	\path(9,-26.25) node{\barcode{ ]] .. barcode .. [[ }}; ]],
