@@ -12,12 +12,16 @@ if [ ! -f "$INPDF" ]; then
     echo "File not found."
     exit 2
 fi
+DNAME=/tmp/process
 
-echo IIIIIIII Extracting images from pdf
-magick -density 300 "$INPDF" -quality 90 /tmp/$BNAME.jpg
+echo "(II) Extracting images from $INPDF"
+mkdir -p $DNAME
+magick -density 300 "$INPDF" -quality 90 $DNAME/%02d.jpg
 
-for FILE in /tmp/$BNAME-*.jpg; do
-    echo "IIIIIIII Processing file ${FILE}"
-    python detection.py --dpi 300 "$FILE"
+for FILE in $DNAME/*.jpg; do
+    PAGE=$(basename "$FILE")
+    PAGE=$((${PAGE%.jpg}))
+    echo "(II) Processing page ${PAGE}"
+    python detection.py "$FILE"
     rm -f "$FILE"
 done
