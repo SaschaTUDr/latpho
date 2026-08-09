@@ -98,6 +98,16 @@ class config:
     ], dtype=bool)
 
 
+class OrientationError(Exception):
+    pass
+class MarkersError(Exception):
+    pass
+class IdError(Exception):
+    pass
+class BarcodeError(Exception):
+    pass
+
+
 def get_zone(contour: list, zones: list) -> int:
     '''Determines the zone of the potential marker'''
     for i, zone in enumerate(zones):
@@ -113,10 +123,8 @@ def find_markers(img: np.array) -> list:
     '''Locates fiducial markers in the image'''
     height, width = img.shape
     if height < width:
-        raise RuntimeError('TODO: Fix orientation')
+        raise OrientationError('Portrait orientation expected, but width > height')
     min_marker_area = (0.8 * config.marker_size * width / config.paper_size[0])**2
-
-    _, img = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
 
     kernel = np.ones((5,5),np.uint8)
     img = cv2.morphologyEx(img, cv2.MORPH_OPEN, kernel)
@@ -171,16 +179,17 @@ def find_markers(img: np.array) -> list:
 def align_image(img: np.ndarray, markers: np.ndarray) -> np.ndarray:
     '''Aligns the image to the template'''
     if len(markers) != 3:
-        raise ValueError(f'Expected 3 markers, got {len(markers)}.')
+        raise MarkersError(f'Expected 3 markers, got {len(markers)} in zones {', '.join([str(int(m[2])) for m in markers])}')
 
     # Determining, which marker is which
     if np.min(markers[:,2]) < 0.5:
         markers = markers[markers[:,2].argsort(),:-1]
     else:
         markers = markers[markers[:,2].argsort()[::-1],:-1]
-  
+
     mm = cv2.getAffineTransform(markers, config.markers)
-    dst = cv2.warpAffine(img, mm, config.paper_size, borderValue=255)
+    dst = cv2.warpAffine(img, mm, config.paper_size, borderValue=0)
+
     return dst
 
 
@@ -198,14 +207,12 @@ def get_digit(roi: np.ndarray) -> int:
         if np.all(fill == digit):
             return i
 
-    raise ValueError('Could not recognise the digit.')
+    raise IdError('Could not recognise the digit.')
     return -1
 
 
 def get_id(img: np.ndarray) -> str:
     '''Reads the id from selected ROI'''
-    _, img = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-    
     x, y, w, h = config.id_roi
     digits = [get_digit(img[y:y+h, x+n*w:x+(n+1)*w]) for n in range(4)]
 
@@ -214,9 +221,12 @@ def get_id(img: np.ndarray) -> str:
 
 def get_barcode(img: np.ndarray) -> str:
     x, y, w, h = config.barcode_roi
-    dcode = pyzbar.decode(img[y:y+h, x:x+w], symbols=[pyzbar.ZBarSymbol.CODE39])[0]
-    
-    return dcode.data.decode().strip()
+    roi = cv2.bitwise_not(img[y:y+h, x:x+w])
+    dcode = pyzbar.decode(roi, symbols=[pyzbar.ZBarSymbol.CODE39])
+    if len(dcode) != 1:
+        raise BarcodeError('Could not locate a single barcode')
+
+    return dcode[0].data.decode().strip()
 
 
 def main() -> int:
@@ -227,20 +237,22 @@ def main() -> int:
     if os.path.isfile(args.FILE):
         filename = args.FILE
     else:
-        print(f'(EE) File {args.FILE} does not exist.')
+        print(f'(EE) File {args.FILE} does not exist.', file=sys.stderr)
         return 1
-    print(f'Processing {filename}.')
+    print(f'(II) Processing {filename}.', file=sys.stderr)
 
     img = cv2.imread(filename, cv2.IMREAD_GRAYSCALE)
+    _, img = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
 
     markers = find_markers(img)
-    aligned_img = align_image(img, markers)
+    img = align_image(img, markers)
 
-    id = get_id(aligned_img)
-    print(f'ID: {id}')
-
-    code = get_barcode(aligned_img)
-    print(f'Barcode: {code}')
+    code = get_barcode(img)
+    student_id, problem = code[:-1], code[-1]
+    if student_id == 8888:
+        print('(II) Barcode 8888 detected', file=sys.stderr)
+        student_id = get_id(img)
+    print(student_id, problem)
 
     # cv2.imwrite('/tmp/out.png', aligned_img)
     # cv2.namedWindow('out', cv2.WINDOW_NORMAL)
