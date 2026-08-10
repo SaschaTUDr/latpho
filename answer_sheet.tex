@@ -25,7 +25,7 @@
 \setlength\parskip{0pt}
 \setlength\parindent{0pt}
 
-\contourlength{0.6pt}
+\contourlength{0.4pt}
 
 \begin{luacode*}
 function merge_data(codes, block)
@@ -42,7 +42,7 @@ function merge_data(codes, block)
 			local lcdcode = code
 			local barcode = code .. problem
 			if block == "B" then
-				lcdcode = [[ \color{white}\contour{black!50}{8888} ]]
+				lcdcode = [[ \color{white}\contour{black!30}{8888} ]]
 				barcode = "8888" .. problem
 			end
 			local page = {

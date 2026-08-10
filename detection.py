@@ -85,17 +85,17 @@ class config:
 
     # Segments enabled for digits 0-9
     digits = np.array([
-        [True, True, True, True, True, True, False],
-        [False, True, True, False, False, False, False],
-        [True, True, False, True, True, False, True],
-        [True, True, True, True, False, False, True],
-        [False, True, True, False, False, True, True],
-        [True, False, True, True, False, True, True],
-        [True, False, True, True, True, True, True],
-        [True, True, True, False, False, False, False],
-        [True, True, True, True, True, True, True],
-        [True, True, True, True, False, True, True]
-    ], dtype=bool)
+        [1, 1, 1, 1, 1, 1, 0],
+        [0, 1, 1, 0, 0, 0, 0],
+        [1, 1, 0, 1, 1, 0, 1],
+        [1, 1, 1, 1, 0, 0, 1],
+        [0, 1, 1, 0, 0, 1, 1],
+        [1, 0, 1, 1, 0, 1, 1],
+        [1, 0, 1, 1, 1, 1, 1],
+        [1, 1, 1, 0, 0, 0, 0],
+        [1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 0, 1, 1]
+    ], dtype=np.float32)
 
 
 class OrientationError(Exception):
@@ -196,26 +196,25 @@ def align_image(img: np.ndarray, markers: np.ndarray) -> np.ndarray:
 
 def get_digit(roi: np.ndarray) -> int:
     '''Reads the digit from selected ROI'''
-    fill = np.empty((len(config.segments),), dtype=bool)
+    fill = np.empty((len(config.segments),), dtype=np.float32)
     for i, segment in enumerate(config.segments):
         mask = np.zeros(roi.shape, dtype=np.uint8)
         cv2.fillConvexPoly(mask, segment, 255)
         masked_roi = cv2.bitwise_and(roi, mask)
         area = cv2.contourArea(segment)
-        fill[i] = (np.sum(masked_roi / 255.) / area) > 0.5
+        fill[i] = np.sum(masked_roi / 255.) / area
 
-    for i, digit in enumerate(config.digits):
-        if np.all(fill == digit):
-            return i
+    loss = np.sum((config.digits - fill)**2, axis=1) / 7.
+    
+    if np.min(loss) > 1./7.:
+        print('(II) Could not reliably read the digit', file=sys.stderr)
 
-    raise IdError('Could not recognise the digit.')
-    return -1
+    return np.argmin(loss)
 
 
 def get_id(img: np.ndarray) -> str:
     '''Reads the id from selected ROI'''
     x, y, w, h = config.id_roi
-    img = img[y:y+h, x:x+4*w]
     _, img = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     digits = [get_digit(img[y:y+h, x+n*w:x+(n+1)*w]) for n in range(4)]
 
@@ -255,7 +254,7 @@ def main() -> int:
     code = get_barcode(img)
     student_id, problem = code[:-1], code[-1]
 
-    if student_id == 8888:
+    if student_id == '8888':
         print('(II) Barcode 8888 detected', file=sys.stderr)
         markers = find_markers(img)
         img = align_image(img, markers)
