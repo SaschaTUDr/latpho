@@ -25,44 +25,90 @@
 \setlength\parskip{0pt}
 \setlength\parindent{0pt}
 
+\tikzset{major grid/.style={line cap=round,line width=0.8pt,color=black!50}}
+\tikzset{semimajor grid/.style={line cap=round,line width=0.8pt,color=black!30}}
+\tikzset{minor grid/.style={line cap=round,line width=0.4pt,color=black!30}}
+
 \contourlength{0.4pt}
 
 \begin{luacode*}
+function generate_page(code, problem, blank)
+	blank = blank or false
+	local p = problem == "G" and "E" or problem
+	local student_id = code
+	local barcode = code .. problem
+	
+	if blank then
+		student_id = [[ \color{white}\contour{black!30}{8888} ]]
+		barcode = "8888" .. p
+	end
+	
+	local page = {
+		[[ \begin{tikzpicture}[x=1cm,y=1cm,black!60] ]]
+	}
+	local page_regular = {
+		[[ 	\draw[help lines,step=0.5cm] (0.5,-0.5) grid(17.5,-24.5); ]]
+	}
+	local page_rest = {
+		[[ 	\draw(0,0)rectangle(18,-25); ]],
+		[[ 	\path ]],
+		[[ 		(17,0.577) node[anchor=base east]{\Large\emph{TĪRRAKSTS}} ]],
+		[[		(1,0.577) node[anchor=base west]{\Large\emph{UZDEVUMS}\hspace{0.5em}\textbf{ ]] .. p .. [[ }} ]],
+		[[ 		(9,0.577) node[anchor=base east,inner xsep=2mm]{\Large\emph{KODS}} ]],
+		[[ 		(9,0.457) node[anchor=base west,inner xsep=2mm]{\huge\lcdfont ]] .. student_id .. [[ }; ]],
+		[[ 	\path(9,-26.25) node{\barcode{]] .. barcode .. [[}}; ]],
+		[[ 	\fill ]],
+		[[ 		(0,0.5) rectangle++(0.5,0.5) ]],
+		[[ 		(18,0.5) rectangle++(-0.5,0.5) (0,-26) rectangle++(0.5,-0.5); ]],
+		[[ \end{tikzpicture}% ]],
+		[[ \clearpage ]]
+	}
+	local page_grid = {
+		[[ 	\begin{scope}[xshift=0.5cm, yshift=-0.5cm] ]],
+		[[ 		\draw[minor grid,step=1mm](0,0) grid(17,-24); ]],
+		[[ 		\draw[semimajor grid,step=5mm](0,0) grid(17,-24); ]],
+		[[ 		\draw[major grid,step=10mm](0,0) grid(17,-24); ]],
+		[[ 	\end{scope} ]]
+	}
+	if problem == "G" then
+		for i=1,#page_grid do
+			page[#page+1] = page_grid[i]
+		end
+	else
+		for i=1,#page_regular do
+			page[#page+1] = page_regular[i]
+		end
+	end
+	for i=1,#page_rest do
+		page[#page+1] = page_rest[i]
+	end
+
+	return page
+end
+
 function merge_data(codes, block)
+	local blank = false
 	if block == "T" then
 		problems = {"A", "B", "C"}
 	elseif block == "E" then
-		problems = {"D", "E"}
+		problems = {"D", "E", "G"}
+	elseif block == "B" then
+		problems = {"A", "B", "C", "D", "E", "G"}
+		blank = true
 	else
-		problems = {"A", "B", "C", "D", "E"}
+		problems = {}
 	end
 
 	for code in io.lines(codes) do
 		for i, problem in ipairs(problems) do
-			local lcdcode = code
-			local barcode = code .. problem
-			if block == "B" then
-				lcdcode = [[ \color{white}\contour{black!30}{8888} ]]
-				barcode = "8888" .. problem
+			local page = generate_page(code, problem, blank)
+			tex.sprint(page)
+			if problem == "G" then
+				local grid = generate_page(code, "E", blank)
+				tex.sprint(grid)
+			else
+				tex.sprint(page)
 			end
-			local page = {
-				[[ \begin{tikzpicture}[x=1cm,y=1cm] ]],
-				[[ 	\draw[help lines,step=0.5cm] (0.5,-0.5) grid(17.5,-24.5); ]],
-				[[ 	\draw(0,0)rectangle(18,-25); ]],
-				[[ 	\path ]],
-				[[ 		(17,0.577) node[anchor=base east]{\Large\emph{TĪRRAKSTS}} ]],
-				[[		(1,0.577) node[anchor=base west]{\Large\emph{UZDEVUMS}\hspace{0.5em}\textbf{ ]] .. problem .. [[ }} ]],
-				[[ 		(9,0.577) node[anchor=base east,inner xsep=2mm]{\Large\emph{KODS}} ]],
-				[[ 		(9,0.457) node[anchor=base west,inner xsep=2mm]{\huge\lcdfont ]] .. lcdcode .. [[ }; ]],
-				[[ 	\path(9,-26.25) node{\barcode{]] .. barcode .. [[}}; ]],
-				[[ 	\fill ]],
-				[[ 		(0,0.5) rectangle++(0.5,0.5) ]],
-				[[ 		(18,0.5) rectangle++(-0.5,0.5) (0,-26) rectangle++(0.5,-0.5); ]],
-				[[ \end{tikzpicture}% ]],
-				[[ \clearpage ]]
-			}
-			tex.sprint(page)
-			tex.sprint(page)
 		end
 	end
 end
@@ -71,7 +117,8 @@ end
 \begin{document}
 \pagestyle{empty}
 
-\luaexec{merge_data("2027_9.csv", "E")}
+% \luaexec{merge_data("2027_9.csv", "E")}
 % \luaexec{merge_data("blank.csv", "B")}
+\luaexec{merge_data("test.csv", "E")}
 
 \end{document}

@@ -251,8 +251,8 @@ def main() -> int:
     print(f'(II) Processing {filename}.', file=sys.stderr)
 
     img = process(filename)
-    code = get_barcode(img)
-    student_id, problem = code[:-1], code[-1]
+    barcode = get_barcode(img)
+    student_id, problem = barcode[:-1], barcode[-1]
 
     if student_id == '8888':
         print('(II) Barcode 8888 detected', file=sys.stderr)
