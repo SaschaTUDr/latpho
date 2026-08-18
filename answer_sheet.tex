@@ -1,3 +1,6 @@
+%%% Graph paper answer sheets
+%%% Modify together with regular answer sheets
+
 \documentclass[10pt]{article}
 
 \usepackage{luacode}
@@ -32,30 +35,51 @@
 \contourlength{0.4pt}
 
 \begin{luacode*}
-function generate_page(code, problem, blank)
+function cat(tables)
+	local result = tables[1]
+	for i=2,#tables do
+		for j=1,#tables[i] do
+			result[#result+1] = tables[i][j]
+		end
+	end
+	return result
+end
+
+function generate_page(code, problem, blank, graph)
 	blank = blank or false
-	local p = problem == "G" and "E" or problem
-	local student_id = code
+	graph = graph or false
+	
 	local barcode = code .. problem
 	
 	if blank then
-		student_id = [[ \color{white}\contour{black!30}{8888} ]]
-		barcode = "8888" .. p
+		code = [[ \color{white}\contour{black!30}{8888} ]]
+		barcode = "8888" .. problem
 	end
-	
-	local page = {
+
+	local page_begin = {
 		[[ \begin{tikzpicture}[x=1cm,y=1cm,black!60] ]]
 	}
-	local page_regular = {
-		[[ 	\draw[help lines,step=0.5cm] (0.5,-0.5) grid(17.5,-24.5); ]]
-	}
-	local page_rest = {
+	local page_mid = {}
+	if graph then
+		page_mid = {
+			[[ 	\begin{scope}[xshift=0.5cm, yshift=-0.5cm] ]],
+			[[ 		\draw[minor grid,step=1mm](0,0) grid(17,-24); ]],
+			[[ 		\draw[semimajor grid,step=5mm](0,0) grid(17,-24); ]],
+			[[ 		\draw[major grid,step=10mm](0,0) grid(17,-24); ]],
+			[[ 	\end{scope} ]]
+		}
+	else
+		page_mid = {
+			[[ 	\draw[help lines,step=0.5cm] (0.5,-0.5) grid(17.5,-24.5); ]]
+		}
+	end
+	local page_end = {
 		[[ 	\draw(0,0)rectangle(18,-25); ]],
 		[[ 	\path ]],
 		[[ 		(17,0.577) node[anchor=base east]{\Large\emph{TĪRRAKSTS}} ]],
-		[[		(1,0.577) node[anchor=base west]{\Large\emph{UZDEVUMS}\hspace{0.5em}\textbf{ ]] .. p .. [[ }} ]],
+		[[		(1,0.577) node[anchor=base west]{\Large\emph{UZDEVUMS}\hspace{0.5em}\textbf{ ]] .. problem .. [[ }} ]],
 		[[ 		(9,0.577) node[anchor=base east,inner xsep=2mm]{\Large\emph{KODS}} ]],
-		[[ 		(9,0.457) node[anchor=base west,inner xsep=2mm]{\huge\lcdfont ]] .. student_id .. [[ }; ]],
+		[[ 		(9,0.457) node[anchor=base west,inner xsep=2mm]{\huge\lcdfont ]] .. code .. [[ }; ]],
 		[[ 	\path(9,-26.25) node{\barcode{]] .. barcode .. [[}}; ]],
 		[[ 	\fill ]],
 		[[ 		(0,0.5) rectangle++(0.5,0.5) ]],
@@ -63,49 +87,21 @@ function generate_page(code, problem, blank)
 		[[ \end{tikzpicture}% ]],
 		[[ \clearpage ]]
 	}
-	local page_grid = {
-		[[ 	\begin{scope}[xshift=0.5cm, yshift=-0.5cm] ]],
-		[[ 		\draw[minor grid,step=1mm](0,0) grid(17,-24); ]],
-		[[ 		\draw[semimajor grid,step=5mm](0,0) grid(17,-24); ]],
-		[[ 		\draw[major grid,step=10mm](0,0) grid(17,-24); ]],
-		[[ 	\end{scope} ]]
-	}
-	if problem == "G" then
-		for i=1,#page_grid do
-			page[#page+1] = page_grid[i]
-		end
-	else
-		for i=1,#page_regular do
-			page[#page+1] = page_regular[i]
-		end
-	end
-	for i=1,#page_rest do
-		page[#page+1] = page_rest[i]
-	end
 
-	return page
+	return cat({page_begin, page_mid, page_end})
 end
 
-function merge_data(codes, block)
-	local blank = false
-	if block == "T" then
-		problems = {"A", "B", "C"}
-	elseif block == "E" then
-		problems = {"D", "E", "G"}
-	elseif block == "B" then
-		problems = {"A", "B", "C", "D", "E", "G"}
-		blank = true
-	else
-		problems = {}
-	end
+function merge_data(codes, problems, blank, graph)
+	blank = blank or false
+	graph = graph or false
 
 	for code in io.lines(codes) do
-		for i, problem in ipairs(problems) do
-			local page = generate_page(code, problem, blank)
+		for problem in problems:gmatch"." do
+			local page = generate_page(code, problem, blank, graph)
 			tex.sprint(page)
-			if problem == "G" then
-				local grid = generate_page(code, "E", blank)
-				tex.sprint(grid)
+			if graph then
+				local verso = generate_page(code, problem, blank, false)
+				tex.sprint(verso)
 			else
 				tex.sprint(page)
 			end
@@ -117,8 +113,12 @@ end
 \begin{document}
 \pagestyle{empty}
 
-% \luaexec{merge_data("2027_9.csv", "E")}
-% \luaexec{merge_data("blank.csv", "B")}
-\luaexec{merge_data("test.csv", "E")}
+% merge_data(
+% 	string: filename (e.g. "test.csv")
+%	string: problems to print (e.g. "ABC")
+% 	bool: no-code answersheets to be generated
+% 	bool: graph-paper answersheets to be generated
+% )
+\luaexec{merge_data("test.csv", "BC", false, true)}
 
 \end{document}
