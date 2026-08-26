@@ -1,27 +1,34 @@
-#!/bin/bash
+#!/bin/zsh
+
+# Processes scanned images from a folder
+# JPEG format is expected
+#
+# @param input folder
 
 if [ $# -lt 1 ]; then
-    echo "USAGE: $0 INPUT.pdf"
+    echo "usage: $0 directory"
     exit 1
 fi
 
-INPDF="$1"
-BNAME=$(basename "$INPDF")
-BNAME=${BNAME%.*}
-if [ ! -f "$INPDF" ]; then
-    echo "File not found."
+DIR="$1"
+DIR=${DIR:a}
+
+if [ ! -d "$DIR" ]; then
+    echo "Directory not found"
     exit 2
 fi
-DNAME=/tmp/process
 
-echo "(II) Extracting images from $INPDF"
-mkdir -p $DNAME
-magick -density 300 "$INPDF" -quality 90 $DNAME/%02d.jpg
+if [ $(find "$DIR" -name '*.jpg' | wc -l) -eq 0 ]; then
+    echo "No .jpg files in the directory"
+    exit 3
+fi
 
-for FILE in $DNAME/*.jpg; do
-    PAGE=$(basename "$FILE")
-    PAGE=$((${PAGE%.jpg}))
-    echo "(II) Processing page ${PAGE}"
+>&2 echo "(II) Job started at $(date -Iseconds)"
+
+for FILE in "$DIR"/*.jpg; do
+    >&2 echo "(II) Processing ${FILE}"
     python detection.py "$FILE"
-    rm -f "$FILE"
 done
+
+>&2 echo "(II) Job finished at $(date -Iseconds)"
+

@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-
 import sys, os.path
 import argparse
 import cv2
@@ -182,16 +181,19 @@ def align_image(img: np.ndarray, markers: np.ndarray) -> np.ndarray:
     if len(markers) != 3:
         raise MarkersError(f'Expected 3 markers, got {len(markers)} in zones {', '.join([str(int(m[2])) for m in markers])}')
 
-    # Determining, which marker is which
+    # Determining, which marker is which,
+    # and orientation to be used with pdftk
+    orientation = ''
     if np.min(markers[:,2]) < 0.5:
         markers = markers[markers[:,2].argsort(),:-1]
     else:
         markers = markers[markers[:,2].argsort()[::-1],:-1]
+        orientation = 'south'
 
     mm = cv2.getAffineTransform(markers, config.markers)
     dst = cv2.warpAffine(img, mm, config.paper_size, borderValue=0)
 
-    return dst
+    return dst, orientation
 
 
 def get_digit(roi: np.ndarray) -> int:
@@ -205,7 +207,7 @@ def get_digit(roi: np.ndarray) -> int:
         fill[i] = np.sum(masked_roi / 255.) / area
 
     loss = np.sum((config.digits - fill)**2, axis=1) / 7.
-    
+
     if np.min(loss) > 1./7.:
         print('(II) Could not reliably read the digit', file=sys.stderr)
 
@@ -231,7 +233,7 @@ def get_barcode(img: np.ndarray) -> str:
     return dcode[0].data.decode().strip()
 
 
-def process(filename: str):
+def process(filename: str) -> np.ndarray:
     img = cv2.imread(filename, cv2.IMREAD_GRAYSCALE)
     img = cv2.GaussianBlur(img, (5,5), 0)
 
@@ -242,24 +244,30 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('FILE', help='scanned image')
     args = parser.parse_args()
+    filename = args.FILE
 
-    if os.path.isfile(args.FILE):
-        filename = args.FILE
-    else:
+    if not os.path.isfile(filename):
         print(f'(EE) File {args.FILE} does not exist.', file=sys.stderr)
         return 1
-    print(f'(II) Processing {filename}.', file=sys.stderr)
 
     img = process(filename)
-    barcode = get_barcode(img)
-    student_id, problem = barcode[:-1], barcode[-1]
+    markers = find_markers(img)
+    img, orientation = align_image(img, markers)
+
+    try:
+        barcode = get_barcode(img)
+        student_id, problem = barcode[:-1], barcode[-1]
+    except BarcodeError:
+        student_id, problem = '-1', 'Z'
+        print('(II) No unique barcode detected', file=sys.stderr)
 
     if student_id == '8888':
         print('(II) Barcode 8888 detected', file=sys.stderr)
-        markers = find_markers(img)
-        img = align_image(img, markers)
+
+    if student_id == '-1' or student_id == '8888':
         student_id = get_id(img)
-    print(student_id, problem)
+
+    print(filename, student_id, problem, orientation, sep=',')
 
     # cv2.imwrite('/tmp/out.png', aligned_img)
     # cv2.namedWindow('out', cv2.WINDOW_NORMAL)
