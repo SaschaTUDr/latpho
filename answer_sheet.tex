@@ -28,9 +28,9 @@
 \setlength\parskip{0pt}
 \setlength\parindent{0pt}
 
-\tikzset{major grid/.style={line cap=round,line width=0.8pt,color=black!50}}
-\tikzset{semimajor grid/.style={line cap=round,line width=0.8pt,color=black!30}}
-\tikzset{minor grid/.style={line cap=round,line width=0.4pt,color=black!30}}
+\tikzset{major grid/.style={line cap=round,line width=1.0pt,color=black!40}}
+\tikzset{semimajor grid/.style={line cap=round,line width=0.6pt,color=black!40}}
+\tikzset{minor grid/.style={line cap=round,line width=0.4pt,color=black!25}}
 
 \contourlength{0.4pt}
 
@@ -62,15 +62,15 @@ function generate_page(code, problem, blank, graph)
 	local page_mid = {}
 	if graph then
 		page_mid = {
-			[[ 	\begin{scope}[xshift=0.5cm, yshift=-0.5cm] ]],
-			[[ 		\draw[minor grid,step=1mm](0,0) grid(17,-24); ]],
-			[[ 		\draw[semimajor grid,step=5mm](0,0) grid(17,-24); ]],
-			[[ 		\draw[major grid,step=10mm](0,0) grid(17,-24); ]],
+			[[ 	\begin{scope}[xshift=1.5cm, yshift=-1.5cm] ]],
+			[[ 		\draw[minor grid,step=1mm](0,0) grid(15,-22); ]],
+			[[ 		\draw[semimajor grid,step=5mm](0,0) grid(15,-22); ]],
+			[[ 		\draw[major grid,step=10mm](0,0) grid(15,-22); ]],
 			[[ 	\end{scope} ]]
 		}
 	else
 		page_mid = {
-			[[ 	\draw[help lines,step=0.5cm] (0.5,-0.5) grid(17.5,-24.5); ]]
+			[[ 	\draw[help lines,step=0.5cm] (0.99,-0.99) grid(17,-24); ]]
 		}
 	end
 	local page_end = {
