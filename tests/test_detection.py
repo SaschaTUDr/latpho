@@ -27,6 +27,7 @@ EXPECTED = {
     '005.jpg': ('9801', 'D', 'south'),
     '006.jpg': ('9254', 'E', ''),
     '007.jpg': ('0549', 'D', ''),
+    '008.jpg': ('????', 'A', ''),
 }
 
 
@@ -50,6 +51,14 @@ class DetectionTests(unittest.TestCase):
                 self.assertEqual(result.student_id, student_id)
                 self.assertEqual(result.problem, problem)
                 self.assertEqual(result.rotation, '' if rotation else 'south')
+
+    def test_unreliable_digit_preserves_reliable_neighbors(self):
+        image = detection.load_scan(SAMPLES / '003.jpg')
+        image, _ = detection.align_image(image, detection.find_markers(image))
+        x, y, width, height = detection.SheetConfig.id_roi
+        image[y:y + height, x + width:x + 2 * width] = 255
+        with self.assertLogs(detection.LOGGER, level='WARNING'):
+            self.assertEqual(detection.get_id(image), '1?34')
 
     def test_missing_or_ambiguous_barcode_falls_back_to_digits(self):
         for codes in ([], [object(), object()]):

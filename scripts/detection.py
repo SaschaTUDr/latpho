@@ -211,8 +211,8 @@ def align_image(img: np.ndarray, markers: np.ndarray) -> tuple[np.ndarray, str]:
     return aligned, rotation
 
 
-def get_digit(roi: np.ndarray) -> int:
-    """Read a seven-segment digit from a selected region."""
+def get_digit(roi: np.ndarray) -> int | None:
+    """Read a seven-segment digit, or return None if unreliable."""
     fill = np.empty(len(SheetConfig.segments), dtype=np.float32)
     for index, segment in enumerate(SheetConfig.segments):
         mask = np.zeros(roi.shape, dtype=np.uint8)
@@ -224,6 +224,7 @@ def get_digit(roi: np.ndarray) -> int:
     loss = np.sum((SheetConfig.digits - fill) ** 2, axis=1) / 7.
     if np.min(loss) > 1. / 7.:
         LOGGER.warning('Could not reliably read the digit')
+        return None
     return int(np.argmin(loss))
 
 
@@ -235,7 +236,7 @@ def get_id(img: np.ndarray) -> str:
         get_digit(img[y:y + height, x + n * width:x + (n + 1) * width])
         for n in range(4)
     ]
-    return ''.join(map(str, digits))
+    return ''.join('?' if digit is None else str(digit) for digit in digits)
 
 
 def get_barcode(img: np.ndarray) -> str:

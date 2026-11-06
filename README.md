@@ -78,6 +78,9 @@ A missing or ambiguous barcode uses the printed student digits and problem
 code `Z`. The blank-code barcode `8888` uses printed digits while retaining its
 problem code. Review stderr for digit-confidence warnings.
 
+An unreliable printed digit is written as `?` in its original position (for
+example, `1?34` or `????`). Correct unresolved codes in the CSV before collation.
+
 ## Collate scanned pages
 
 The CSV has no header and four fields: image path, student code, problem, and
@@ -99,7 +102,7 @@ scans in a single directory. Existing PDFs with matching names are overwritten.
 python -B -m unittest discover -s tests -v
 ```
 
-Tests cover seven sample scans, 180-degree rotation, barcode fallback, CSV
+Tests cover eight sample scans, 180-degree rotation, barcode fallback, unreliable digits, CSV
 quoting, batch selection, and failures. Temporary files protect sample artifacts.
 After collation changes, inspect PDF grouping, page order, and rotation. Compile
 and visually inspect sheets after changing their template.
