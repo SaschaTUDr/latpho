@@ -1,0 +1,22 @@
+# Python environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+
+# Sheet build output and LaTeX intermediates
+/build/
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# Local CSV data and generated PDFs at the repository root
+/*.csv
+/*.pdf
+
+# PDFs generated beside scans by the collation scripts
+**/problems/*.pdf
+**/students/*.pdf

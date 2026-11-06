@@ -12,6 +12,7 @@ fi
 
 DIR="$1"
 DIR=${DIR:a}
+SCRIPT_DIR=${0:A:h}
 
 if [ ! -d "$DIR" ]; then
     echo "Directory not found"
@@ -27,7 +28,7 @@ fi
 
 for FILE in "$DIR"/*.jpg; do
     >&2 echo "(II) Processing ${FILE}"
-    python detection.py "$FILE"
+    python "$SCRIPT_DIR/detection.py" "$FILE"
 done
 
 >&2 echo "(II) Job finished at $(date -Iseconds)"

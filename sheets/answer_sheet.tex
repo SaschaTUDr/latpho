@@ -22,7 +22,7 @@
 	BoldFont=Fira Sans Heavy,
 	ItalicFont=Fira Sans Light,
 ]
-\newfontfamily\lcdfont{seg7}
+\newfontfamily\lcdfont{seg7.ttf}[Path=./]
 
 \frenchspacing
 \setlength\parskip{0pt}
@@ -114,11 +114,11 @@ end
 \pagestyle{empty}
 
 % merge_data(
-% 	string: filename (e.g. "test.csv")
+% 	string: filename relative to sheets/ (e.g. "../test.csv")
 %	string: problems to print (e.g. "ABC")
 % 	bool: no-code answersheets to be generated
 % 	bool: graph-paper answersheets to be generated
 % )
-\luaexec{merge_data("test.csv", "A", true, true)}
+\luaexec{merge_data("../test.csv", "A", true, true)}
 
 \end{document}

@@ -1,12 +1,15 @@
 # Printing
 
+Run these commands from the repository root after building the sheets as
+described in [README.md](../README.md).
+
 ## Regular worksheets
 
-`lpr -Pta3508ci -o Ecop=Off -o ColorModel=Gray answer_sheet.pdf`
+`lpr -Pta3508ci -o KCEcoprint=Off -o ColorModel=Gray build/answer_sheet.pdf`
 
 ## Graphing worksheets
 
-`lpr -Pta3508ci -o Ecop=Off -o ColorModel=Gray -o KSCREENMODE=Resolution answer_sheet.pdf`
+`lpr -Pta3508ci -o KCEcoprint=Off -o ColorModel=Gray -o KSCREENMODE=High build/answer_sheet.pdf`
 
 
 # Scanning

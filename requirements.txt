@@ -1,0 +1,5 @@
+# NumPy 2 is required for argsort(stable=True) in problem collation.
+numpy>=2.0
+opencv-python
+pyzbar
+img2pdf
