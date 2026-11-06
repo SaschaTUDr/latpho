@@ -11,6 +11,8 @@ assemble PDFs for markers by problem or by student.
 | `scripts/` | Scan detection, batch processing, and PDF collation |
 | `tools/experimental/vfoproc.py` | Unfinished processing refactor; its CLI is not usable yet |
 | `docs/PROCESS.md` | Printer and scanner settings |
+| `samples/` | Sample scans for manual and automated validation |
+| `tests/` | Detection and command-line regression tests using `unittest` |
 
 Student lists, detection CSV files, and existing PDFs at the repository root are
 local working data. They are left in place and ignored by Git. Generated grouped
@@ -26,7 +28,7 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Also install Zsh for batch processing, the system ZBar library for `pyzbar`, and
+Also install the system ZBar library for `pyzbar` and
 `pdftk` for PDF rotation. The Python requirements supply the `img2pdf` command.
 Sheet generation needs LuaLaTeX, Fira Sans (including Heavy and Light), and the
 LaTeX packages referenced in `sheets/answer_sheet.tex`. The digit font is bundled
@@ -55,14 +57,26 @@ before producing and scanning the sheets.
 
 ## Process scans
 
-Run from the repository root with the Python environment active:
+Run these commands from the repository root, with the Python environment active:
 
 ```sh
-python scripts/detection.py /absolute/path/to/scan.jpg
-zsh scripts/process.sh /absolute/path/to/scans > /tmp/detected.csv
+python scripts/detection.py samples/001.jpg
+python scripts/detection.py /absolute/path/to/scans > /tmp/detected.csv
 ```
 
-Diagnostics go to stderr; detection results go to stdout as CSV.
+Directory processing selects immediate lowercase `.jpg` files in filename
+order. Individual PNG images can also be processed by giving their path.
+Batch CSV image paths are absolute. Failed scans produce stderr diagnostics and
+no CSV row; processing continues and returns a nonzero exit status. Diagnostics
+are kept off stdout, and CSV quoting supports commas in filenames.
+
+For use from Python, `scripts.detection.detect_scan(path)` returns a
+`DetectionResult` containing `image_path`, `student_id`, `problem`, and `rotation`.
+Unreadable or unalignable scans raise `DetectionError` subclasses.
+
+A missing or ambiguous barcode uses the printed student digits and problem
+code `Z`. The blank-code barcode `8888` uses printed digits while retaining its
+problem code. Review stderr for digit-confidence warnings.
 
 ## Collate scanned pages
 
@@ -81,6 +95,11 @@ scans in a single directory. Existing PDFs with matching names are overwritten.
 
 ## Validation
 
-Validate representative scans manually, including upright and upside-down
-sheets. Inspect grouped PDFs for page order and rotation. Compile and visually
-inspect sheets after changing their template. Use temporary output paths.
+```sh
+python -B -m unittest discover -s tests -v
+```
+
+Tests cover seven sample scans, 180-degree rotation, barcode fallback, CSV
+quoting, batch selection, and failures. Temporary files protect sample artifacts.
+After collation changes, inspect PDF grouping, page order, and rotation. Compile
+and visually inspect sheets after changing their template.
