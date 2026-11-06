@@ -3,7 +3,6 @@
 
 import argparse
 import csv
-from dataclasses import dataclass
 from datetime import datetime
 import logging
 from pathlib import Path
@@ -12,6 +11,11 @@ import sys
 import cv2
 import numpy as np
 import pyzbar.pyzbar as pyzbar
+
+if __package__:
+    from .scan_csv import ScanRecord as DetectionResult
+else:
+    from scan_csv import ScanRecord as DetectionResult
 
 
 LOGGER = logging.getLogger(__name__)
@@ -109,14 +113,6 @@ class SheetConfig:
         [1, 1, 1, 1, 1, 1, 1],
         [1, 1, 1, 1, 0, 1, 1]
     ], dtype=np.float32)
-
-
-@dataclass(frozen=True)
-class DetectionResult:
-    image_path: Path
-    student_id: str
-    problem: str
-    rotation: str
 
 
 class DetectionError(Exception):
@@ -287,9 +283,7 @@ def find_scans(directory: Path) -> list[Path]:
 
 def write_result(writer, result: DetectionResult) -> None:
     """Write the four-column CSV format consumed by the collation scripts."""
-    writer.writerow((
-        str(result.image_path), result.student_id, result.problem, result.rotation,
-    ))
+    writer.writerow(result.csv_fields())
 
 
 def main(argv: list[str] | None = None) -> int:
