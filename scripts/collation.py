@@ -10,9 +10,9 @@ from tempfile import TemporaryDirectory
 from typing import Literal
 
 if __package__:
-    from .scan_csv import CsvValidationError, ScanRecord, read_csv
+    from .scan_csv import CsvValidationError, ScanRecord, read_csv, student_grade
 else:
-    from scan_csv import CsvValidationError, ScanRecord, read_csv
+    from scan_csv import CsvValidationError, ScanRecord, read_csv, student_grade
 
 
 LOGGER = logging.getLogger(__name__)
@@ -21,12 +21,6 @@ Grouping = Literal['problems', 'students']
 
 class PdfGenerationError(RuntimeError):
     pass
-
-
-def student_grade(student_id: str) -> int:
-    """The first code digit gives the grade; 0, 1, and 2 mean 10, 11, and 12."""
-    first_digit = int(student_id[0])
-    return first_digit if first_digit > 2 else first_digit + 10
 
 
 def group_records(records: list[ScanRecord], by: Grouping) -> dict[str, list[ScanRecord]]:

@@ -25,6 +25,12 @@ class CsvValidationError(ValueError):
         super().__init__('\n'.join(issues))
 
 
+def student_grade(student_id: str) -> int:
+    """The first code digit gives the grade; 0, 1, and 2 mean 10, 11, and 12."""
+    first_digit = int(student_id[0])
+    return first_digit if first_digit > 2 else first_digit + 10
+
+
 def write_csv(stream: TextIO, records: Iterable[ScanRecord]) -> None:
     """Write metadata without a header, retaining leading zeros and quoting paths."""
     writer = csv.writer(stream, lineterminator='\n')

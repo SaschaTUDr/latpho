@@ -1,12 +1,19 @@
 # Repository Guidelines
 
+## Session Continuity
+
+Read `docs/SESSION_NOTES.md` when resuming work for the latest handoff, local
+Python environment, and user preferences. Check the current files and Git state
+before relying on the recorded status.
+
 ## Project Structure & Module Organization
 
 This repository generates physics olympiad answer sheets and processes scanned submissions:
 
-- `sheets/answer_sheet.tex` defines printable sheets using LaTeX, Lua, TikZ, and Code39 barcodes; `sheets/seg7.ttf` supplies the digit font.
+- `sheets/answer_sheet.tex` renders printable sheets using LuaLaTeX, TikZ, and Code39 barcodes; `sheets/seg7.ttf` supplies the digit font. `sheets/event.example.toml` and `sheets/students.example.csv` demonstrate generation inputs.
+- `scripts/generation.py` validates the event configuration and roster, plans session/grade batches, and compiles PDFs with matching worksheet manifests. Initial graph supplements are additional personalized worksheets for configured grade/problem pairs. Spares use explicit counts, not a roster.
 - `scripts/detection.py` aligns scans and extracts student IDs, problem codes, and orientation. `detect_scan()` returns a `DetectionResult`; the CLI accepts a file or a directory and writes CSV.
-- `scripts/pipeline.py` provides `detect`, `validate`, and `collate` commands. `scripts/scan_csv.py` defines the shared scan record and editable CSV contract; `scripts/collation.py` contains shared grouping and checked PDF generation.
+- `scripts/pipeline.py` provides `generate`, `detect`, `validate`, and `collate` commands. `scripts/scan_csv.py` defines the shared scan record, grade mapping, and editable CSV contract; `scripts/collation.py` contains shared grouping and checked PDF generation.
 - `tools/experimental/vfoproc.py` contains an unfinished processing refactor; its CLI currently references an undefined variable.
 - `samples/` contains sample scans. `tests/` contains automated `unittest` regression tests. `docs/PROCESS.md` documents printing and scanning settings; `README.md` describes setup and the workflow.
 - Root-level CSV files and PDFs are local working data and ignored by Git. Generated sheets belong in `build/`; collation writes beside the scans.
@@ -15,7 +22,9 @@ This repository generates physics olympiad answer sheets and processes scanned s
 
 Run commands from the repository root. Use Python 3.12 or newer and install `requirements.txt` (including NumPy 2 or newer), plus the system ZBar library. PDF collation requires `img2pdf` and `pdftk`. PDF integration tests also require `pdftoppm` from Poppler.
 
-- `mkdir -p build` followed by `(cd sheets && lualatex -interaction=nonstopmode -halt-on-error -output-directory=../build answer_sheet.tex)`: regenerate the answer-sheet PDF; install the referenced LaTeX packages and Fira Sans font first. The template reads local `test.csv` from the repository root.
+- `python scripts/pipeline.py generate --config sheets/event.example.toml --students sheets/students.example.csv --plan-only`: preview the synthetic example without writing files. Review and copy the event settings before production use.
+- `python scripts/pipeline.py generate --config event.toml --students students.csv`: generate initial session/grade PDFs and manifests in `build/worksheets/`. Use `--session 1` (D-E) or `--session 2` (A-C), `--output-dir` for another base, and `--overwrite` to replace existing outputs. Install the template packages and Fira Sans first.
+- `python scripts/pipeline.py generate --config event.toml --spares`: generate blank-code regular/graph reserves with explicit configured counts, separated by session.
 - `python scripts/detection.py samples/001.jpg`: inspect one scan's CSV metadata.
 - `python scripts/detection.py /absolute/path/to/scans > /tmp/detected.csv`: process lowercase `.jpg` files into CSV.
 - `python scripts/pipeline.py detect /absolute/path/to/scans --csv /tmp/detected.csv`: save an editable CSV with absolute image paths; requires `--overwrite` to replace an existing CSV.
@@ -25,7 +34,7 @@ Run commands from the repository root. Use Python 3.12 or newer and install `req
 
 ## Coding Style & Naming Conventions
 
-Use four-space indentation in Python, snake_case for functions and variables, and descriptive names consistent with surrounding code. Preserve existing type annotations and keep diagnostics on stderr so stdout remains usable as CSV. Follow the existing tab indentation in LaTeX/Lua blocks. No formatter or linter configuration is provided.
+Use four-space indentation in Python, snake_case for functions and variables, and descriptive names consistent with surrounding code. Preserve existing type annotations and keep diagnostics on stderr so stdout remains usable as CSV. Follow the existing tab indentation in LaTeX blocks. No formatter or linter configuration is provided.
 
 ## Testing Guidelines
 

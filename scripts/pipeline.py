@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Detect scans, review an editable CSV, validate it, and collect PDFs."""
+"""Generate worksheets, detect scans, review CSV metadata, and collect PDFs."""
 
 import argparse
 from contextlib import redirect_stdout
@@ -50,6 +50,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
 
+    generate = commands.add_parser('generate', help='plan and print session-specific worksheets')
+    generate.add_argument('--config', required=True, type=Path, help='event TOML configuration')
+    source = generate.add_mutually_exclusive_group(required=True)
+    source.add_argument('--students', type=Path, help='one-column student-code CSV for initial packets')
+    source.add_argument('--spares', action='store_true', help='generate blank-code reserves using configured counts')
+    generate.add_argument('--session', type=int, choices=(1, 2), help='generate only this session; default both separately')
+    generate.add_argument('--output-dir', type=Path, default=Path('build/worksheets'))
+    generate.add_argument('--plan-only', action='store_true', help='validate and report counts without writing files')
+    generate.add_argument('--overwrite', action='store_true', help='replace existing batch PDFs and manifests')
+
     detect = commands.add_parser('detect', help='save detection results as an editable CSV')
     detect.add_argument('PATH', type=Path, help='scanned image or directory of lowercase .jpg files')
     detect.add_argument('--csv', required=True, type=Path, help='CSV to create, using absolute image paths')
@@ -65,6 +75,18 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.command == 'generate':
+            if __package__:
+                from .generation import GenerationError, run_generation
+            else:
+                from generation import GenerationError, run_generation
+            try:
+                run_generation(args.config, args.students, args.output_dir,
+                               spares=args.spares, session=args.session,
+                               plan_only=args.plan_only, overwrite=args.overwrite)
+            except GenerationError as error:
+                return report_error(error)
+            return 0
         if args.command == 'detect':
             return detect_to_csv(args.PATH, args.csv, args.overwrite)
         if args.command == 'validate':

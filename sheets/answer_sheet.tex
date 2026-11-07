@@ -1,9 +1,8 @@
-%%% Graph paper answer sheets
-%%% Modify together with regular answer sheets
+%%% Worksheet renderer. Python supplies one \Worksheet command per physical sheet.
+%%% Compile with LuaLaTeX beside seg7.ttf and the generated worksheets.tex.
 
 \documentclass[10pt]{article}
 
-\usepackage{luacode}
 \usepackage{polyglossia}
 \usepackage[
 	a4paper,
@@ -34,91 +33,48 @@
 
 \contourlength{0.4pt}
 
-\begin{luacode*}
-function cat(tables)
-	local result = tables[1]
-	for i=2,#tables do
-		for j=1,#tables[i] do
-			result[#result+1] = tables[i][j]
-		end
-	end
-	return result
-end
+% #1: four-digit code (8888 for spares); #2: problem; #3: 0 regular, 1 graph.
+% The geometry of the markers, code field, and barcode matches detection.py.
+\newcommand{\worksheetpage}[3]{%
+	\begingroup
+	\ifnum#1=8888\relax
+		\def\displaycode{\color{white}\contour{black!30}{8888}}%
+	\else
+		\def\displaycode{#1}%
+	\fi
+	\begin{tikzpicture}[x=1cm,y=1cm,black!60]
+		\ifnum#3=1\relax
+			\begin{scope}[xshift=1.5cm, yshift=-1.5cm]
+				\draw[minor grid,step=1mm](0,0) grid(15,-22);
+				\draw[semimajor grid,step=5mm](0,0) grid(15,-22);
+				\draw[major grid,step=10mm](0,0) grid(15,-22);
+			\end{scope}
+		\else
+			\draw[help lines,step=0.5cm] (0.99,-0.99) grid(17,-24);
+		\fi
+		\draw(0,0)rectangle(18,-25);
+		\path
+			(17,0.577) node[anchor=base east]{\Large\emph{TĪRRAKSTS}}
+			(1,0.577) node[anchor=base west]{\Large\emph{UZDEVUMS}\hspace{0.5em}\textbf{#2}}
+			(9,0.577) node[anchor=base east,inner xsep=2mm]{\Large\emph{KODS}}
+			(9,0.457) node[anchor=base west,inner xsep=2mm]{\huge\lcdfont\displaycode};
+		\path(9,-26.25) node{\barcode{#1#2}};
+		\fill
+			(0,0.5) rectangle++(0.5,0.5)
+			(18,0.5) rectangle++(-0.5,0.5) (0,-26) rectangle++(0.5,-0.5);
+	\end{tikzpicture}\par
+	\clearpage
+	\endgroup
+}
 
-function generate_page(code, problem, blank, graph)
-	blank = blank or false
-	graph = graph or false
-	
-	local barcode = code .. problem
-	
-	if blank then
-		code = [[ \color{white}\contour{black!30}{8888} ]]
-		barcode = "8888" .. problem
-	end
-
-	local page_begin = {
-		[[ \begin{tikzpicture}[x=1cm,y=1cm,black!60] ]]
-	}
-	local page_mid = {}
-	if graph then
-		page_mid = {
-			[[ 	\begin{scope}[xshift=1.5cm, yshift=-1.5cm] ]],
-			[[ 		\draw[minor grid,step=1mm](0,0) grid(15,-22); ]],
-			[[ 		\draw[semimajor grid,step=5mm](0,0) grid(15,-22); ]],
-			[[ 		\draw[major grid,step=10mm](0,0) grid(15,-22); ]],
-			[[ 	\end{scope} ]]
-		}
-	else
-		page_mid = {
-			[[ 	\draw[help lines,step=0.5cm] (0.99,-0.99) grid(17,-24); ]]
-		}
-	end
-	local page_end = {
-		[[ 	\draw(0,0)rectangle(18,-25); ]],
-		[[ 	\path ]],
-		[[ 		(17,0.577) node[anchor=base east]{\Large\emph{TĪRRAKSTS}} ]],
-		[[		(1,0.577) node[anchor=base west]{\Large\emph{UZDEVUMS}\hspace{0.5em}\textbf{ ]] .. problem .. [[ }} ]],
-		[[ 		(9,0.577) node[anchor=base east,inner xsep=2mm]{\Large\emph{KODS}} ]],
-		[[ 		(9,0.457) node[anchor=base west,inner xsep=2mm]{\huge\lcdfont ]] .. code .. [[ }; ]],
-		[[ 	\path(9,-26.25) node{\barcode{]] .. barcode .. [[}}; ]],
-		[[ 	\fill ]],
-		[[ 		(0,0.5) rectangle++(0.5,0.5) ]],
-		[[ 		(18,0.5) rectangle++(-0.5,0.5) (0,-26) rectangle++(0.5,-0.5); ]],
-		[[ \end{tikzpicture}% ]],
-		[[ \clearpage ]]
-	}
-
-	return cat({page_begin, page_mid, page_end})
-end
-
-function merge_data(codes, problems, blank, graph)
-	blank = blank or false
-	graph = graph or false
-
-	for code in io.lines(codes) do
-		for problem in problems:gmatch"." do
-			local page = generate_page(code, problem, blank, graph)
-			tex.sprint(page)
-			if graph then
-				local verso = generate_page(code, problem, blank, false)
-				tex.sprint(verso)
-			else
-				tex.sprint(page)
-			end
-		end
-	end
-end
-\end{luacode*}
+% One physical two-sided worksheet: both pages share the same code and problem.
+% #3 and #4 select front and back paper independently (0 regular, 1 graph).
+\newcommand{\Worksheet}[4]{%
+	\worksheetpage{#1}{#2}{#3}%
+	\worksheetpage{#1}{#2}{#4}%
+}
 
 \begin{document}
 \pagestyle{empty}
-
-% merge_data(
-% 	string: filename relative to sheets/ (e.g. "../test.csv")
-%	string: problems to print (e.g. "ABC")
-% 	bool: no-code answersheets to be generated
-% 	bool: graph-paper answersheets to be generated
-% )
-\luaexec{merge_data("../test.csv", "A", true, true)}
-
+\input{worksheets.tex}
 \end{document}

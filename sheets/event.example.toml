@@ -1,0 +1,29 @@
+# Example quantities, not production instructions: review before printing.
+grades = [9, 10, 11, 12]
+
+[sessions]
+"1" = "DE"
+"2" = "ABC"
+
+# Additional personalized graph/regular worksheets per student, by grade/problem.
+# Each student still receives a regular/regular worksheet for every problem.
+[graph_supplements."9"]
+E = 1
+[graph_supplements."10"]
+E = 1
+[graph_supplements."11"]
+E = 1
+[graph_supplements."12"]
+E = 1
+
+# Blank-code reserves shared by all grades, counted in physical two-sided sheets.
+# Omitted problems have count zero. Graph reserves are optional.
+[spares.regular]
+A = 10
+B = 10
+C = 10
+D = 10
+E = 10
+
+[spares.graph]
+E = 5

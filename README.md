@@ -9,7 +9,8 @@ assemble PDFs for markers by problem or by student.
 | --- | --- |
 | `sheets/` | LuaLaTeX template and bundled seven-segment digit font |
 | `scripts/` | Scan detection, batch processing, and PDF collation |
-| `scripts/pipeline.py` | Staged CLI: detect, review CSV, validate, collate |
+| `scripts/pipeline.py` | CLI: generate worksheets, detect, validate, collate |
+| `scripts/generation.py` | Event validation, session batch planning, and LuaLaTeX builds |
 | `scripts/scan_csv.py` | Shared scan records, CSV format, and validation |
 | `scripts/collation.py` | Shared grouping and PDF generation |
 | `tools/experimental/vfoproc.py` | Unfinished processing refactor; its CLI is not usable yet |
@@ -39,24 +40,126 @@ in `sheets/seg7.ttf` and does not need to be installed separately.
 
 ## Generate answer sheets
 
-The template currently reads `test.csv` at the repository root. Despite the
-extension, this input is a plain list of student codes, one per line with no
-header. Supply this local file before building.
+Generation is configured outside the LaTeX renderer. Start by copying
+`sheets/event.example.toml` to a local event file and editing its settings. The
+example uses four grades (9-12), session 1 for D-E, and session 2 for A-C. Its
+quantities are illustrative; review them before printing.
 
-Edit the `merge_data` call at the end of `sheets/answer_sheet.tex` to select the
-input file, problem letters, blank-code mode, and graph-paper mode. Input paths
-are relative to `sheets/`. The current call generates blank-code graph-paper
-sheets for problem A, with a regular sheet on the reverse.
+Create a one-column UTF-8 CSV of student codes, keeping leading zeros. A
+`student_code` header is optional; the old one-code-per-line format also works.
+See `sheets/students.example.csv` for a small synthetic roster. Codes must contain
+four ASCII digits, must be unique, and must map to a configured grade. Code
+`8888` is reserved for blank-code sheets. The grade mapping is shared with
+collation: first digits 0/1/2 mean 10/11/12, and other digits give the grade.
 
-Run from the repository root:
+With the Python environment active, preview the initial batches without writing
+files or requiring LuaLaTeX:
 
 ```sh
-mkdir -p build
-(cd sheets && lualatex -interaction=nonstopmode -halt-on-error -output-directory=../build answer_sheet.tex)
+python scripts/pipeline.py generate --config event.toml --students students.csv --plan-only
 ```
 
-The result is `build/answer_sheet.pdf`. See [printing and scanning settings](docs/PROCESS.md)
-before producing and scanning the sheets.
+Then generate the PDFs and their worksheet manifests:
+
+```sh
+python scripts/pipeline.py generate --config event.toml --students students.csv
+```
+
+By default, output goes to `build/worksheets/`, with separate `session-1/` and
+`session-2/` folders. Each contains an `initial-grade-<grade>.pdf` and a matching
+CSV manifest for each grade represented in the roster. Use `--session 1` or
+`--session 2` to generate just one session, or `--output-dir` to choose the base
+folder. Existing PDFs or manifests are protected unless `--overwrite` is given.
+
+### Initial student packets
+
+Each student receives one regular/regular two-sided worksheet for each problem
+in that session. Configured graph supplements are additional personalized
+worksheets with a graph front and a regular reverse, inserted immediately after
+that problem's regular worksheet. For example, with one E supplement, a session
+1 packet has D regular/regular, E regular/regular, then E graph/regular: three
+physical worksheets, six PDF pages. Session 2 still provides A, B, and C.
+
+Packets follow roster order within each grade. Both sides always have the same
+student code and problem. A student receives five regular worksheets across the
+two sessions, plus the configured graph supplements. Grades with no roster
+entries do not produce empty PDFs.
+
+### Event settings
+
+The TOML file has the following structure:
+
+```toml
+grades = [9, 10, 11, 12]
+
+[sessions]
+"1" = "DE"
+"2" = "ABC"
+
+[graph_supplements."9"]
+E = 1
+[graph_supplements."10"]
+E = 1
+
+[spares.regular]
+A = 10
+B = 10
+C = 10
+D = 10
+E = 10
+
+[spares.graph]
+E = 5
+```
+
+Graph supplement counts are per student, grade, and problem. Omitted entries
+mean zero; other grades can have different requirements. Session problem letters
+must be A-E and must cover each of the five problems exactly once in total.
+Configured grades must be distinct integers supported by the code mapping
+(3-12). Counts must be nonnegative integers, and unknown settings are rejected.
+
+### Blank-code reserves
+
+Generate spare worksheets without any student roster:
+
+```sh
+python scripts/pipeline.py generate --config event.toml --spares --plan-only
+python scripts/pipeline.py generate --config event.toml --spares
+```
+
+Spare counts are physical two-sided worksheets per problem, shared across all
+grades. They are independent of roster size and initial graph supplements.
+Regular reserves have regular fronts and backs; optional graph reserves have
+graph fronts and regular backs. Each side has the outlined fill-in code field
+and the barcode `8888X`, where X is the problem letter.
+
+Reserves are separated into `session-<n>/spares-regular.pdf` and, when configured,
+`session-<n>/spares-graph.pdf`. Zero-count batches are omitted. A selection with
+no worksheets is reported as an error instead of producing an empty PDF.
+
+### Production checks and printing
+
+Every PDF has a matching CSV manifest listing physical worksheet number, front
+and back PDF page numbers, session, grade (empty for spares), student code,
+problem, front/back paper, and copy number. This is a printing manifest with a
+header, not the four-column detection CSV. The preview reports worksheet and
+page totals for every batch. Each worksheet always occupies two consecutive
+pages, starting on an odd page; generated PDFs have even page counts.
+
+All jobs are compiled in temporary directories before any PDFs or manifests are
+published. Compilation failures preserve existing outputs, and the LuaLaTeX
+page count is checked against the plan. Unrelated or obsolete outputs are not
+automatically removed; print only the batches listed for the current plan.
+
+Print at actual A4 size, double-sided, with long-edge binding. Initial batches
+containing graph supplements should use the graph-paper printer settings for
+the whole PDF; they are combined to keep student packets together. Pure regular
+batches can use the regular settings. Follow [printer and scanner settings](docs/PROCESS.md)
+and inspect a physical duplex proof before printing the full batch.
+
+`sheets/answer_sheet.tex` now renders generated `worksheets.tex` commands. The
+CLI supplies that file and the bundled font in an isolated working directory;
+there is no need to edit a Lua call or provide root-level `test.csv`.
 
 ## Process scans
 
@@ -189,13 +292,17 @@ python -B -m unittest discover -s tests -v
 
 The suite checks the expected metadata for all eight scans in `samples/`,
 180-degree rotation, barcode fallback, CSV quoting and validation, batch
-selection, manual corrections, and failure handling. PDF tests check filenames,
+selection, manual corrections, and failure handling. Generation tests cover session
+separation, per-grade graph supplements, spare quantities, roster validation,
+page pairing, manifests, and generated-page detection. PDF tests check filenames,
 grouping, page order, and visible rotation by rendering generated PDFs. Tests
 create and clean up their inputs and outputs in temporary directories.
 
 Install `img2pdf`, `pdftk`, and `pdftoppm` (from Poppler) for the PDF integration
 tests. PDF tests are skipped when those tools are unavailable; the application
-itself does not need Poppler.
+itself does not need Poppler. Worksheet integration tests also require LuaLaTeX,
+its template packages, and Fira Sans; they are skipped if the required tools are
+missing. Compilation errors (including missing packages or fonts) fail the tests.
 
 After detection changes, also check student IDs, problem codes, and rotation on
 representative scans.
