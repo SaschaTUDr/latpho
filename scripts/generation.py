@@ -11,9 +11,11 @@ from tempfile import TemporaryDirectory
 import tomllib
 
 if __package__:
-    from .scan_csv import student_grade
+    from .contacts import read_code_rows
+    from .scan_csv import CsvValidationError, student_grade
 else:
-    from scan_csv import student_grade
+    from contacts import read_code_rows
+    from scan_csv import CsvValidationError, student_grade
 
 
 LOGGER = logging.getLogger(__name__)
@@ -123,42 +125,11 @@ def load_config(path: Path) -> EventConfig:
 
 
 def read_students(path: Path, grades: tuple[int, ...]) -> tuple[str, ...]:
-    """Accept a one-column CSV, with an optional student_code header."""
-    students = []
-    seen = set()
-    issues = []
-    first_record = True
-    with path.open(encoding='utf-8-sig', newline='') as stream:
-        reader = csv.reader(stream, strict=True)
-        try:
-            for index, row in enumerate(reader, 1):
-                if not row or (len(row) == 1 and not row[0].strip()):
-                    continue
-                if len(row) != 1:
-                    issues.append(f'roster row {index}: expected one student-code column')
-                    first_record = False
-                    continue
-                code = row[0].strip()
-                if first_record and code == 'student_code':
-                    first_record = False
-                    continue
-                first_record = False
-                if not re.fullmatch(r'[0-9]{4}', code) or code == '8888':
-                    issues.append(f'roster row {index}: invalid or reserved student code {code!r}')
-                elif code in seen:
-                    issues.append(f'roster row {index}: duplicate student code {code}')
-                elif student_grade(code) not in grades:
-                    issues.append(f'roster row {index}: grade for {code} is not configured')
-                else:
-                    students.append(code)
-                    seen.add(code)
-        except csv.Error as error:
-            issues.append(f'roster CSV line {reader.line_num}: {error}')
-    if issues:
-        raise GenerationError('\n'.join(issues))
-    if not students:
-        raise GenerationError('Student roster contains no codes')
-    return tuple(students)
+    """Read codes from a shared contact CSV or a legacy one-column roster."""
+    try:
+        return tuple(code for _, code in read_code_rows(path, grades))
+    except CsvValidationError as error:
+        raise GenerationError(str(error)) from error
 
 
 def plan_batches(

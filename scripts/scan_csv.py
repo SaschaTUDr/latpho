@@ -31,6 +31,38 @@ def student_grade(student_id: str) -> int:
     return first_digit if first_digit > 2 else first_digit + 10
 
 
+def read_table(path: str | Path, columns: tuple[str, ...]) -> list[tuple[int, dict[str, str]]]:
+    """Read a header-based CSV, preserving text values and reporting row numbers."""
+    path = Path(path)
+    rows = []
+    issues = []
+    header = None
+    with path.open(encoding='utf-8-sig', newline='') as stream:
+        reader = csv.reader(stream, strict=True)
+        try:
+            for index, row in enumerate(reader, 1):
+                if not row:
+                    continue
+                if header is None:
+                    header = [value.strip() for value in row]
+                    if len(header) != len(columns) or set(header) != set(columns):
+                        raise CsvValidationError([
+                            f'{path}: row {index}: expected header fields {", ".join(columns)}',
+                        ])
+                    continue
+                if len(row) != len(header):
+                    issues.append(f'{path}: row {index}: expected {len(header)} fields, got {len(row)}')
+                else:
+                    rows.append((index, dict(zip(header, row))))
+        except csv.Error as error:
+            issues.append(f'{path}: CSV line {reader.line_num}: {error}')
+    if header is None:
+        issues.append(f'{path}: CSV contains no header')
+    if issues:
+        raise CsvValidationError(issues)
+    return rows
+
+
 def write_csv(stream: TextIO, records: Iterable[ScanRecord]) -> None:
     """Write metadata without a header, retaining leading zeros and quoting paths."""
     writer = csv.writer(stream, lineterminator='\n')

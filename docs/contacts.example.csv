@@ -1,0 +1,5 @@
+student_code,family_name,given_name,email
+0001,Example,Student,student@example.org
+9001,Example,GradeNine,nine@example.org
+1001,Example,GradeEleven,eleven@example.org
+2001,Example,GradeTwelve,twelve@example.org

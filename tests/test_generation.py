@@ -14,7 +14,8 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 
-from scripts import detection, generation
+from scripts import contacts, detection, generation
+from scripts.scan_csv import CsvValidationError
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,6 +94,74 @@ class PlanningTests(unittest.TestCase):
             with self.subTest(contents=contents):
                 self.roster.write_text(contents)
                 self.assertEqual(generation.read_students(self.roster, self.config.grades), ('9001', '0001'))
+
+    def test_shared_roster_uses_named_code_column_and_preserves_order(self):
+        with self.roster.open('w', encoding='utf-8-sig', newline='') as stream:
+            writer = csv.writer(stream)
+            writer.writerow(('email', 'given_name', 'student_code', 'family_name'))
+            writer.writerows([
+                ('first@example.org', 'Mārtiņš', '0001', 'Ozoliņš, Jr'),
+                ('second@example.org', 'Second', '9001', 'Example'),
+            ])
+        students = generation.read_students(self.roster, self.config.grades)
+        self.assertEqual(students, ('0001', '9001'))
+        self.assertEqual(students, tuple(contacts.read_contacts(self.roster)))
+
+    def test_shared_and_legacy_rosters_produce_identical_worksheet_plans(self):
+        legacy = generation.read_students(self.roster, self.config.grades)
+        with self.roster.open('w', newline='') as stream:
+            writer = csv.writer(stream)
+            writer.writerow(contacts.COLUMNS)
+            writer.writerows((code, 'PrivateFamily', 'PrivateGiven', f'student{code}@example.org') for code in legacy)
+        shared = generation.read_students(self.roster, self.config.grades)
+        batches = generation.plan_batches(self.config, shared)
+        self.assertEqual(batches, generation.plan_batches(self.config, legacy))
+        generation.write_batch_inputs(batches[0], self.directory)
+        for path in (self.directory / 'worksheets.tex', self.directory / 'manifest.csv'):
+            text = path.read_text()
+            self.assertNotIn('PrivateFamily', text)
+            self.assertNotIn('PrivateGiven', text)
+            self.assertNotIn('@example.org', text)
+
+    def test_printing_allows_incomplete_contact_details(self):
+        self.roster.write_text('student_code,family_name,given_name,email\n'
+                               '0001,,,\n9001,Example,Student,not-an-email\n')
+        self.assertEqual(generation.read_students(self.roster, self.config.grades), ('0001', '9001'))
+        with self.assertRaises(CsvValidationError):
+            contacts.read_contacts(self.roster)
+        output = self.directory / 'not created'
+        result = run_generate('--config', self.config_path, '--students', self.roster,
+                              '--output-dir', output, '--plan-only')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_invalid_codes_in_shared_roster_block_generation(self):
+        self.roster.write_text('student_code,family_name,given_name,email\n'
+                               '9001,Example,Student,a@example.org\n'
+                               '9001,Duplicate,Student,b@example.org\n'
+                               '8888,Reserved,Student,c@example.org\n'
+                               '????,Unknown,Student,d@example.org\n'
+                               '5746,WrongGrade,Student,e@example.org\n')
+        output = self.directory / 'not created'
+        result = run_generate('--config', self.config_path, '--students', self.roster, '--output-dir', output)
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn('Traceback', result.stderr)
+        for row in range(3, 7):
+            self.assertIn(f'row {row}', result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_shared_roster_requires_the_contact_header_and_consistent_rows(self):
+        for content in (
+            'code,family_name,given_name,email\n0001,A,B,a@example.org\n',
+            'student_code,student_code,given_name,email\n0001,A,B,a@example.org\n',
+            'student_code,family_name,given_name,email\n0001,too,few\n',
+            'student_code,family_name,given_name,email\n"unfinished',
+            'student_code,family_name,given_name,email\n',
+        ):
+            with self.subTest(content=content):
+                self.roster.write_text(content)
+                with self.assertRaises(generation.GenerationError):
+                    generation.read_students(self.roster, self.config.grades)
 
     def test_invalid_rosters_are_rejected_with_row_numbers(self):
         self.roster.write_text('student_code\n9001\n9001\n8888\n123\n1?34\n9002,extra\n5746\n')
@@ -213,7 +282,9 @@ class RenderedWorksheetTests(unittest.TestCase):
         cls.batches = generation.plan_batches(config, ('9001', '0001'))
         cls.batches += generation.plan_batches(config, spares=True)
         roster = cls.directory / 'students.csv'
-        roster.write_text('student_code\n9001\n0001\n')
+        roster.write_text('student_code,family_name,given_name,email\n'
+                          '9001,Example,Nine,nine@example.org\n'
+                          '0001,Example,Ten,ten@example.org\n')
         output = cls.directory / 'output'
         for mode in (('--students', roster), ('--spares',)):
             result = run_generate('--config', config_path, *mode, '--output-dir', output, cwd='/tmp')
