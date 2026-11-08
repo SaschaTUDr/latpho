@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw
 
 from scripts import collation
 from scripts.scan_csv import CsvValidationError, ScanRecord, read_csv, write_csv
+from scripts.student_pdfs import read_manifest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -191,6 +192,31 @@ class PdfTests(unittest.TestCase):
             # The default output remains beside the first image in the CSV.
             outputs = list((self.images['b'].parent / grouping).glob('*.pdf'))
             self.assertEqual(len(outputs), count)
+
+    def test_student_manifest_lists_only_the_latest_successful_batch(self):
+        output = self.directory / 'output'
+        previous = collation.collate_csv(self.csv_path, 'students', output)
+        manifest = output / 'students/manifest.csv'
+        self.assertEqual({record.student_code for record in read_manifest(manifest)}, {'0549', '9001', '9002'})
+        self.save_records([ScanRecord(self.images['a'], '9001', 'A', '')])
+        latest = collation.collate_csv(self.csv_path, 'students', output)
+        self.assertEqual([record.pdf_path for record in read_manifest(manifest)], latest)
+        self.assertTrue(all(path.is_file() for path in previous))
+
+    def test_failed_student_collation_invalidates_manifest_and_preserves_pdf(self):
+        output = self.directory / 'output'
+        self.save_records([ScanRecord(self.images['a'], '9001', 'A', '')])
+        previous, = collation.collate_csv(self.csv_path, 'students', output)
+        contents = previous.read_bytes()
+        manifest = output / 'students/manifest.csv'
+        self.assertTrue(manifest.is_file())
+        broken = self.directory / 'broken.png'
+        broken.write_bytes(b'not an image')
+        self.save_records([ScanRecord(broken, '9001', 'A', '')])
+        result = run_script('pipeline.py', 'collate', self.csv_path, '--by', 'students', '--output-dir', output)
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse(manifest.exists())
+        self.assertEqual(previous.read_bytes(), contents)
 
     def test_failed_conversion_preserves_existing_pdf(self):
         destination = self.directory / 'output/problems'

@@ -11,8 +11,10 @@ from typing import Literal
 
 if __package__:
     from .scan_csv import CsvValidationError, ScanRecord, read_csv, student_grade
+    from .student_pdfs import MANIFEST_NAME, write_manifest
 else:
     from scan_csv import CsvValidationError, ScanRecord, read_csv, student_grade
+    from student_pdfs import MANIFEST_NAME, write_manifest
 
 
 LOGGER = logging.getLogger(__name__)
@@ -88,12 +90,22 @@ def collate_csv(
     base = Path(output_dir).absolute() if output_dir is not None else records[0].image_path.parent
     destination_dir = base / by
     destination_dir.mkdir(parents=True, exist_ok=True)
+    manifest = destination_dir / MANIFEST_NAME
+    if by == 'students':
+        # A failed attempt must not leave an old batch available as the current mailing.
+        manifest.unlink(missing_ok=True)
     outputs = []
+    student_entries = []
     for filename, rows in groups.items():
         destination = destination_dir / filename
         create_pdf(rows, destination)
         LOGGER.info('Created %s (%d pages)', destination, len(rows))
         outputs.append(destination)
+        if by == 'students':
+            student_entries.append((rows[0].student_id, destination))
+    if by == 'students':
+        write_manifest(manifest, student_entries)
+        LOGGER.info('Recorded student PDF batch in %s', manifest)
     return outputs
 
 

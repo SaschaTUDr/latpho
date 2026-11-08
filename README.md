@@ -9,10 +9,14 @@ assemble PDFs for markers by problem or by student.
 | --- | --- |
 | `sheets/` | LuaLaTeX template and bundled seven-segment digit font |
 | `scripts/` | Scan detection, batch processing, and PDF collation |
-| `scripts/pipeline.py` | CLI: generate worksheets, detect, validate, collate |
+| `scripts/pipeline.py` | CLI: generate worksheets, detect, validate, collate, mail |
 | `scripts/generation.py` | Event validation, session batch planning, and LuaLaTeX builds |
 | `scripts/scan_csv.py` | Shared scan records, CSV format, and validation |
 | `scripts/collation.py` | Shared grouping and PDF generation |
+| `scripts/contacts.py` | Student contact CSV validation |
+| `scripts/student_pdfs.py` | Current student PDF batch manifests and hash checks |
+| `scripts/mailing.py` | Recipient matching, message templates, and previews |
+| `scripts/delivery.py` | Explicit Mutt submission and durable resume state |
 | `tools/experimental/vfoproc.py` | Unfinished processing refactor; its CLI is not usable yet |
 | `docs/PROCESS.md` | Printer and scanner settings |
 | `samples/` | Sample scans for manual and automated validation |
@@ -45,24 +49,44 @@ Generation is configured outside the LaTeX renderer. Start by copying
 example uses four grades (9-12), session 1 for D-E, and session 2 for A-C. Its
 quantities are illustrative; review them before printing.
 
-Create a one-column UTF-8 CSV of student codes, keeping leading zeros. A
-`student_code` header is optional; the old one-code-per-line format also works.
-See `sheets/students.example.csv` for a small synthetic roster. Codes must contain
-four ASCII digits, must be unique, and must map to a configured grade. Code
-`8888` is reserved for blank-code sheets. The grade mapping is shared with
-collation: first digits 0/1/2 mean 10/11/12, and other digits give the grade.
+Use the same UTF-8 student roster for worksheet generation and mailing:
+
+```csv
+student_code,family_name,given_name,email
+0001,Example,Student,student@example.org
+```
+
+Keep real data in ignored `delivery/`, for example `delivery/students.csv`.
+`docs/contacts.example.csv` contains synthetic examples for all four grades.
+Pass this file to generation with `--students` and later to mailing with
+`--contacts`; no extraction, conversion, or second roster is needed. Existing
+contact files can keep their current names and be used directly by both commands.
+
+Generation reads the named `student_code` column, preserving file order and
+leading zeros. Header order may vary, but a shared roster must contain exactly
+these four named columns. Only code and grade validation applies when printing;
+names and addresses may still be incomplete. Mailing validates those details
+before producing messages. Names and email addresses are not included in
+worksheet TeX inputs, PDFs, or worksheet manifests.
+
+Legacy one-column rosters also remain supported, with an optional `student_code`
+header or just one code per line. `sheets/students.example.csv` demonstrates that
+format. Codes must contain four ASCII digits, must be unique, and must map to a
+configured grade. Code `8888` is reserved for blank-code sheets. The grade mapping
+is shared with collation: first digits 0/1/2 mean 10/11/12, and other digits give
+the grade.
 
 With the Python environment active, preview the initial batches without writing
 files or requiring LuaLaTeX:
 
 ```sh
-python scripts/pipeline.py generate --config event.toml --students students.csv --plan-only
+python scripts/pipeline.py generate --config event.toml --students delivery/students.csv --plan-only
 ```
 
 Then generate the PDFs and their worksheet manifests:
 
 ```sh
-python scripts/pipeline.py generate --config event.toml --students students.csv
+python scripts/pipeline.py generate --config event.toml --students delivery/students.csv
 ```
 
 By default, output goes to `build/worksheets/`, with separate `session-1/` and
@@ -281,6 +305,151 @@ the previous version of that PDF. Earlier completed groups remain available if
 a later group fails. Existing PDFs with matching names are overwritten after
 success; unrelated or obsolete PDFs in the output directory are left in place.
 
+Student collation also writes `students/manifest.csv` after the whole batch
+succeeds. It lists only the PDFs produced by that run, with the fields
+`student_code,pdf_path,sha256`. Paths are relative to the manifest, so the folder
+can be moved together with its PDFs. Starting student PDF generation invalidates
+the previous manifest; if conversion or rotation fails, no current manifest is
+left for mailing. Preflight validation errors do not modify existing outputs.
+Problem collation does not create a mailing manifest.
+
+## Send student scans
+
+The `mail` command validates the contact roster and current student-PDF manifest,
+then joins them by student code. It defaults to a read-only preview. Sending
+requires an explicit `--send`, a subject and body, and a delivery log. Mutt must
+already be configured for noninteractive sending through the organizer's account;
+credentials stay in Mutt configuration, outside this project.
+
+Create a UTF-8 contact CSV with a header containing these four fields:
+
+```csv
+student_code,family_name,given_name,email
+0001,Example,Student,student@example.org
+```
+
+See `docs/contacts.example.csv` for synthetic records in this format. The same
+roster is accepted by `generate --students`; worksheet generation does not require
+completed names or email addresses, while mailing does. Header order may
+vary, but the field names must match. UTF-8 BOMs, quoted names containing commas,
+and blank lines are accepted. Preserve the student-code column as text. Codes
+must be four ASCII digits, unique, and different from reserved code `8888`.
+Names must be nonempty, and the email field must contain one plain mailbox
+address, without a display name or a list of recipients. The syntax check cannot
+confirm that the mailbox exists. Validation reports incorrect rows before
+producing a preview.
+
+Keep real contacts and future delivery data in the ignored `delivery/` folder.
+For example:
+
+```sh
+python scripts/pipeline.py collate detected.csv --by students --output-dir output
+python scripts/pipeline.py mail --contacts delivery/students.csv --manifest output/students/manifest.csv
+```
+
+The preview is CSV on stdout, with columns for code, family and given names,
+email, PDF path, attachment size in bytes, and SHA-256 hash. Diagnostics and
+summary information go to stderr. You can optionally redirect the preview into
+the ignored folder:
+
+```sh
+python scripts/pipeline.py mail --contacts delivery/students.csv --manifest output/students/manifest.csv > delivery/preview.csv
+```
+
+The manifest determines the selected recipients; contacts without a PDF in
+that batch are listed as excluded. A listed PDF without a contact blocks the
+entire preview. Shared email addresses are highlighted for review while keeping
+one separate record per student. No matching by name, directory globbing, or
+selection of the newest filename is performed, so obsolete PDFs cannot be
+picked up accidentally.
+
+Every listed attachment must exist, have a PDF header, retain its standard
+`<student-code>-<problems>.pdf` filename, and match the recorded file hash. A
+missing, replaced, or changed PDF blocks the preview. After correcting scans or
+changing a batch, rerun student collation to regenerate the PDFs and manifest.
+The mailing preview never changes contacts, manifests, or attachments.
+
+### Personalize and preview the messages
+
+Use `docs/moderation-email.example.txt` as a starting body template, or create a
+UTF-8 text file of your own. Subject and body support these simple placeholders:
+`{student_code}`, `{family_name}`, `{given_name}`, `{email}`, `{pdf_name}`, and
+`{problems}`. Write literal braces as `{{` and `}}`. Attribute/index expressions,
+format specifications, unknown fields, empty messages, and multiline subjects
+are rejected before any submission. Supply `--subject` and `--body` together.
+
+```sh
+python scripts/pipeline.py mail --contacts delivery/students.csv --manifest output/students/manifest.csv --subject "Olympiad scans — {student_code}" --body docs/moderation-email.example.txt --log delivery/moderation.jsonl
+```
+
+With templates, the preview CSV also contains the rendered subject and body;
+body text can contain quoted newlines. With `--log`, it includes a status:
+`ready`, `retry`, `submitted`, `uncertain`, or (with `--resend`) `resend`.
+Preview does not create or modify a log, invoke Mutt, or verify transport/account
+configuration. Without templates, the original attachment-only preview remains
+available. Add `--only 0001 9001` to select particular students from the validated
+batch. The full contact roster and manifest must still pass validation.
+
+### Submit through Mutt
+
+After reviewing the preview, repeat the command with `--send`:
+
+```sh
+python scripts/pipeline.py mail --contacts delivery/students.csv --manifest output/students/manifest.csv --subject "Olympiad scans — {student_code}" --body docs/moderation-email.example.txt --log delivery/moderation.jsonl --send
+```
+
+Each message has one recipient and one student PDF attachment. The attachment is
+copied to a private temporary directory and its hash checked again immediately
+before Mutt runs; changes to the original file cannot change that snapshot.
+The UTF-8 body is passed through stdin, with subject, recipient, and attachment
+as separate subprocess arguments. Mutt uses its normal account configuration;
+`--mutt-config /path/to/muttrc` selects an alternate file. The program sets UTF-8
+input and synchronous `sendmail_wait=0`, and imposes `--timeout` (120 seconds by
+default) on each Mutt invocation.
+
+Sending reports progress and a final summary on stderr, with no preview CSV on
+stdout. Ordinary Mutt errors are logged and processing continues with the next
+student; any failed submission causes a nonzero exit status. A timeout, signal,
+or interruption is recorded as uncertain and stops the batch. A missing or
+changed later attachment also stops processing; earlier submissions remain
+recorded. Input/template validation completes before the first submission.
+
+### Resume, review, and resend
+
+The JSONL log records an attempt *before* invoking Mutt and then records its
+result. Each record is flushed and synchronized to disk. The file is created
+with mode 0600 and locked for the run, preventing two simultaneous processes
+from using the same log. It contains recipient addresses, attachment hashes,
+subject and message hashes, timestamps, exit codes, and diagnostics; keep it in
+ignored `delivery/`. Message bodies and account credentials are not stored.
+
+Reuse the **same log** for retries. Previously successful submissions are
+skipped by student code and PDF hash, even if names, addresses, or templates
+have since changed. A normal rerun retries failures and skips successes. Creating
+a different empty log starts a fresh mailing. Check failure diagnostics before
+retrying. Status `submitted` means that Mutt returned success; it does not
+confirm arrival in the recipient's mailbox.
+
+If the process stopped after starting Mutt but before recording a result, the
+attempt remains pending and is treated as uncertain. Uncertain outcomes block
+an automatic run for those selected students. Review the sent folder/transport
+and log before deciding whether to retry. To explicitly allow another attempt
+for one reviewed student, first preview and then add `--send` to:
+
+```sh
+python scripts/pipeline.py mail --contacts delivery/students.csv --manifest output/students/manifest.csv --subject "Olympiad scans — {student_code}" --body docs/moderation-email.example.txt --log delivery/moderation.jsonl --only 0001 --resend
+```
+
+`--resend` also permits an intentional second notification for an already
+submitted PDF. Use `--only` to avoid resending the entire batch. Other students
+can be selected while an uncertain case is being investigated. A failed resend
+does not erase an earlier successful submission.
+
+Malformed or truncated logs are rejected, rather than silently discarded or
+repaired; an operator must review/recover the log before continuing. Email
+submission and local logging cannot form one atomic transaction, so a crash can
+leave an uncertain result. There is no claim of exactly-once delivery.
+
 ## Validation
 
 Run the regression suite from the repository root, using the Python environment
@@ -293,10 +462,17 @@ python -B -m unittest discover -s tests -v
 The suite checks the expected metadata for all eight scans in `samples/`,
 180-degree rotation, barcode fallback, CSV quoting and validation, batch
 selection, manual corrections, and failure handling. Generation tests cover session
-separation, per-grade graph supplements, spare quantities, roster validation,
+separation, per-grade graph supplements, spare quantities, shared/contact and
+legacy roster formats, code validation,
 page pairing, manifests, and generated-page detection. PDF tests check filenames,
 grouping, page order, and visible rotation by rendering generated PDFs. Tests
 create and clean up their inputs and outputs in temporary directories.
+Mailing preparation tests cover Unicode names, leading-zero codes, validation,
+manifest hashes, recipient matching, exclusions, shared email addresses, and
+previews that never start a mail program. Delivery tests use a fake Mutt
+executable to check UTF-8 rendering, argument handling, snapshots, retries,
+resends, interruptions, timeouts, log failures, and concurrent-run locking. They
+never invoke the real Mutt or send messages.
 
 Install `img2pdf`, `pdftk`, and `pdftoppm` (from Poppler) for the PDF integration
 tests. PDF tests are skipped when those tools are unavailable; the application

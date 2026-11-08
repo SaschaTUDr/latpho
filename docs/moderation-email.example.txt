@@ -1,0 +1,9 @@
+Dear {given_name} {family_name},
+
+Attached are your scanned Physics Olympiad solutions for problems {problems}.
+Your student code is {student_code}.
+
+Please review your solutions in preparation for moderation.
+
+Best regards,
+The Olympiad organizers

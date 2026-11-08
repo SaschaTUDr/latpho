@@ -1,9 +1,10 @@
 #!/usr/bin/env python
-"""Generate worksheets, detect scans, review CSV metadata, and collect PDFs."""
+"""Generate worksheets, process scans, and prepare student PDF mailing previews."""
 
 import argparse
 from contextlib import redirect_stdout
 import logging
+import math
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -53,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     generate = commands.add_parser('generate', help='plan and print session-specific worksheets')
     generate.add_argument('--config', required=True, type=Path, help='event TOML configuration')
     source = generate.add_mutually_exclusive_group(required=True)
-    source.add_argument('--students', type=Path, help='one-column student-code CSV for initial packets')
+    source.add_argument('--students', type=Path, help='shared contact CSV or one-column code roster for initial packets')
     source.add_argument('--spares', action='store_true', help='generate blank-code reserves using configured counts')
     generate.add_argument('--session', type=int, choices=(1, 2), help='generate only this session; default both separately')
     generate.add_argument('--output-dir', type=Path, default=Path('build/worksheets'))
@@ -72,7 +73,28 @@ def main(argv: list[str] | None = None) -> int:
     collate.add_argument('CSV', type=Path)
     collate.add_argument('--by', required=True, choices=('problems', 'students'))
     collate.add_argument('--output-dir', type=Path, help='base directory for the grouping folder; defaults beside the first scan')
+
+    mail = commands.add_parser('mail', help='preview student messages, or submit through Mutt with --send')
+    mail.add_argument('--contacts', required=True, type=Path, help='student contact CSV with a header')
+    mail.add_argument('--manifest', required=True, type=Path, help='manifest.csv from student collation')
+    mail.add_argument('--subject', help='single-line subject template')
+    mail.add_argument('--body', type=Path, help='UTF-8 plain-text body template')
+    mail.add_argument('--log', type=Path, help='JSONL delivery log; required for sending')
+    mail.add_argument('--send', action='store_true', help='submit messages through Mutt; default preview only')
+    mail.add_argument('--resend', action='store_true', help='explicitly allow previously submitted/uncertain attempts again')
+    mail.add_argument('--only', nargs='+', metavar='CODE', help='limit this run to these student codes')
+    mail.add_argument('--mutt-config', type=Path, help='optional alternate Mutt configuration file')
+    mail.add_argument('--timeout', type=float, default=120, help='Mutt timeout in seconds; default 120')
     args = parser.parse_args(argv)
+    if args.command == 'mail':
+        if (args.subject is None) != (args.body is None):
+            parser.error('provide --subject and --body together')
+        if args.send and (args.subject is None or args.body is None or args.log is None):
+            parser.error('--send requires --subject, --body, and --log')
+        if args.resend and args.log is None:
+            parser.error('--resend requires --log')
+        if not math.isfinite(args.timeout) or args.timeout <= 0:
+            parser.error('--timeout must be finite and positive')
 
     try:
         if args.command == 'generate':
@@ -93,6 +115,18 @@ def main(argv: list[str] | None = None) -> int:
             records = read_csv(args.CSV)
             LOGGER.info('Valid CSV: %d scans', len(records))
             return 0
+        if args.command == 'mail':
+            if __package__:
+                from .mailing import MailingError, run_mailing
+            else:
+                from mailing import MailingError, run_mailing
+            try:
+                return run_mailing(args.contacts, args.manifest, subject=args.subject,
+                                   body_path=args.body, log_path=args.log, send=args.send,
+                                   resend=args.resend, only=args.only,
+                                   mutt_config=args.mutt_config, timeout=args.timeout)
+            except MailingError as error:
+                return report_error(error)
         return run_collation(args.CSV, args.by, args.output_dir)
     except (CsvValidationError, OSError, UnicodeError, ImportError) as error:
         return report_error(error)

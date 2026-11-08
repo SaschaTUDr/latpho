@@ -20,3 +20,7 @@ __pycache__/
 # PDFs generated beside scans by the collation scripts
 **/problems/*.pdf
 **/students/*.pdf
+**/students/manifest.csv
+
+# Local contact rosters, mailing previews, and future delivery logs
+/delivery/
