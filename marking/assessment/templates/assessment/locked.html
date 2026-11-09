@@ -1,0 +1,4 @@
+{% extends 'assessment/base.html' %}
+{% block content %}
+<div class="panel empty-state"><h1>Assessment unavailable for editing</h1><p>This assessment has been submitted, or its marking scheme is not ready.</p><a class="button" href="{% url 'assessment' assignment.pk student.code %}">Review assessment</a></div>
+{% endblock %}

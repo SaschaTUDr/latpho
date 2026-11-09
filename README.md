@@ -17,6 +17,7 @@ assemble PDFs for markers by problem or by student.
 | `scripts/student_pdfs.py` | Current student PDF batch manifests and hash checks |
 | `scripts/mailing.py` | Recipient matching, message templates, and previews |
 | `scripts/delivery.py` | Explicit Mutt submission and durable resume state |
+| `marking/` | Local Django prototype for accounts, scoped access and independent subtask marking |
 | `tools/experimental/vfoproc.py` | Unfinished processing refactor; its CLI is not usable yet |
 | `docs/PROCESS.md` | Printer and scanner settings |
 | `samples/` | Sample scans for manual and automated validation |
@@ -27,6 +28,10 @@ local working data. They are left in place and ignored by Git. Generated grouped
 PDFs are also ignored, including those under `samples/`.
 
 ## Setup
+
+The separate [marking prototype](marking/README.md) has its own setup and demo
+accounts. The following dependencies and commands are for the worksheet/scan
+pipeline.
 
 Use Python 3.12 or newer and install the dependencies in `requirements.txt`.
 

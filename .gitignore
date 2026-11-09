@@ -24,3 +24,7 @@ __pycache__/
 
 # Local contact rosters, mailing previews, and future delivery logs
 /delivery/
+
+# Local marking accounts, scores, sessions and collected static files
+/marking/*.sqlite3*
+/marking/staticfiles/

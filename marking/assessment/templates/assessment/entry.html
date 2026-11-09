@@ -1,0 +1,54 @@
+{% extends 'assessment/base.html' %}
+{% block title %}{{ student.code }} · {{ problem }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'problem' problem.pk %}">← {{ problem }}</a>
+<div class="page-heading heading-split">
+    <div><p class="eyebrow">Grade {{ problem.grade }} · Problem {{ problem.letter }} · Marker {{ assignment.slot }}</p>
+    <h1>Student <span class="student-code">{{ student.code }}</span></h1>
+    <p>{% if editable %}Save a partial draft, or submit when every subtask has a mark or is marked No submission.{% elif assessment.submitted_at %}Submitted {{ assessment.submitted_at|date:'j M Y, H:i' }} · This assessment is locked.{% else %}Read-only assessment{% endif %}</p></div>
+    <div class="total-box"><span>{% if editable %}Entered total{% else %}Total{% endif %}</span><strong><span id="mark-total">{% if total is not None %}{{ total|floatformat:'-2' }}{% else %}—{% endif %}</span> <small>/ {{ maximum|floatformat:'-2' }}</small></strong></div>
+</div>
+{% if editable %}
+<p class="mark-legend">Blank = unmarked · <strong>0</strong> = zero marks · <strong>No submission</strong> = no work submitted for this subtask.</p>
+<form method="post" id="mark-entry" data-unsaved="{% if form.is_bound %}true{% else %}false{% endif %}">
+    {% csrf_token %}{{ form.version }}
+    <input type="hidden" name="confirm_submission" id="confirm-submission" value="">
+    {{ form.non_field_errors }}{{ form.version.errors }}
+    <div class="panel table-scroll">
+        <table class="entry-table">
+            <thead><tr><th scope="col">Subtask</th><th scope="col">Mark</th><th scope="col">Comment</th></tr></thead>
+            <tbody>{% for row in form.rows %}
+                <tr>
+                    <th scope="row"><strong>{{ row.subtask.label }}</strong><span class="muted">out of {{ row.subtask.maximum|floatformat:'-2' }}<br>step {{ row.subtask.increment|floatformat:'-2' }}</span></th>
+                    <td>{{ row.value.errors }}<label class="visually-hidden" for="{{ row.value.id_for_label }}">{{ row.value.label }}</label>{{ row.value }}<label class="checkbox-label" for="{{ row.no_submission.id_for_label }}">{{ row.no_submission }} No submission</label>{{ row.no_submission.errors }}</td>
+                    <td>{{ row.comment.errors }}<label class="visually-hidden" for="{{ row.comment.id_for_label }}">{{ row.comment.label }}</label>{{ row.comment }}</td>
+                </tr>
+            {% endfor %}</tbody>
+        </table>
+    </div>
+    <div class="form-actions"><button type="submit" name="action" value="save" class="button secondary">Save draft</button><button type="submit" name="action" value="submit" class="button" id="submit-assessment">Submit assessment</button><span class="muted">You will be asked to confirm before your assessment is locked.</span></div>
+</form>
+<dialog id="submit-dialog" aria-labelledby="submit-dialog-title" aria-describedby="submit-dialog-description">
+    <h2 id="submit-dialog-title">Submit assessment for {{ student.code }}?</h2>
+    <p id="submit-dialog-description">This will lock your marks and comments for problem {{ problem.letter }}. A grade coordinator or organiser can reopen the assessment if a correction is needed.</p>
+    <div class="form-actions"><button type="button" class="button secondary" id="cancel-submission" autofocus>Keep editing</button><button type="button" class="button" id="confirm-submission-button">Confirm submission</button></div>
+</dialog>
+{% else %}
+<div class="panel table-scroll"><table class="entry-table">
+    <thead><tr><th scope="col">Subtask</th><th scope="col">Mark</th><th scope="col">Comment</th></tr></thead>
+    <tbody>{% for row in display_rows %}<tr><th scope="row">{{ row.subtask.label }}<span class="muted">out of {{ row.subtask.maximum|floatformat:'-2' }}</span></th><td>{% if row.mark.no_submission %}<span class="muted">— No submission</span>{% elif row.mark and row.mark.value is not None %}{{ row.mark.value|floatformat:'-2' }}{% else %}<span class="muted">Unmarked</span>{% endif %}</td><td>{{ row.mark.comment|default:''|linebreaksbr }}</td></tr>{% empty %}<tr><td colspan="3">No subtasks configured.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% if can_reopen %}<div class="form-actions"><a class="button secondary" href="{% url 'assessment_reopen' assignment.pk student.code %}">Reopen assessment</a><span class="muted">Return this assessment to its marker for correction, with a recorded reason.</span></div>{% endif %}
+{% if revisions %}
+<section class="history-section" aria-label="Saved history">
+    <h2>Saved history</h2>
+    {% for revision in revisions %}
+    <details class="history-entry"><summary>Revision {{ revision.number }} · {{ revision.get_action_display }}<span>{{ revision.recorded_at|date:'j M Y, H:i:s' }} · {{ revision.author.username }}</span></summary>
+        {% if revision.reason %}<p class="history-reason"><strong>Reason:</strong> {{ revision.reason|linebreaksbr }}</p>{% endif %}
+        <table><thead><tr><th scope="col">Subtask</th><th scope="col">Mark</th><th scope="col">Comment</th></tr></thead><tbody>{% for mark in revision.marks %}<tr><td>{{ mark.label }}</td><td>{% if mark.no_submission %}— No submission{% elif mark.value is not None %}{{ mark.value }}{% else %}Unmarked{% endif %}</td><td>{{ mark.comment|linebreaksbr }}</td></tr>{% endfor %}</tbody></table>
+    </details>
+    {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

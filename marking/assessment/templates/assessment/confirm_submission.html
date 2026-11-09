@@ -1,0 +1,11 @@
+{% extends 'assessment/base.html' %}
+{% block title %}Confirm submission · {{ student.code }}{% endblock %}
+{% block content %}
+<div class="page-heading"><p class="eyebrow">{{ assignment.problem }} · Marker {{ assignment.slot }}</p><h1>Submit assessment for {{ student.code }}?</h1><p>Review your marks below. Confirming will lock this assessment. A grade coordinator or organiser can reopen it if a correction is needed.</p></div>
+<div class="panel table-scroll"><table><thead><tr><th scope="col">Subtask</th><th scope="col">Mark</th><th scope="col">Comment</th></tr></thead><tbody>{% for row in review_rows %}<tr><th scope="row">{{ row.label }}</th><td>{% if row.no_submission %}— No submission{% else %}{{ row.value|floatformat:'-2' }}{% endif %}</td><td>{{ row.comment|linebreaksbr }}</td></tr>{% endfor %}</tbody></table></div>
+<form method="post">
+    {% csrf_token %}{% for field in form %}{{ field.as_hidden }}{% endfor %}
+    <input type="hidden" name="confirm_submission" value="yes">
+    <div class="form-actions"><button class="button secondary" name="action" value="edit">Keep editing</button><button class="button" name="action" value="submit">Confirm submission</button></div>
+</form>
+{% endblock %}

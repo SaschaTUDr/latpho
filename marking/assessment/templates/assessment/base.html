@@ -1,0 +1,28 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Olympiad marking{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'assessment/style.css' %}">
+    <script src="{% static 'assessment/entry.js' %}" defer></script>
+</head>
+<body>
+    <header class="site-header">
+        <a class="brand" href="{% url 'dashboard' %}"><span class="brand-symbol">Φ</span> Olympiad marking</a>
+        {% if user.is_authenticated %}
+        <nav aria-label="Account">
+            <span class="username">{{ user.username }}</span>
+            {% if user.is_superuser %}<a href="{% url 'admin:index' %}">Configuration</a>{% endif %}
+            <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="text-button">Sign out</button></form>
+        </nav>
+        {% endif %}
+    </header>
+    <main>
+        {% for message in messages %}<div class="notice" role="status">{{ message }}</div>{% endfor %}
+        {% block content %}{% endblock %}
+    </main>
+    <footer>Physics Olympiad · Marking workspace</footer>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{% extends 'assessment/base.html' %}
+{% block title %}Sign in · Olympiad marking{% endblock %}
+{% block content %}
+<div class="login-layout">
+    <div class="login-intro"><p class="eyebrow">Physics Olympiad</p><h1>Careful marking.<br>Clear records.</h1><p>A workspace for your assigned problems,<br>subtask marks and comments.</p><div class="intro-rule"></div><p class="muted">Sign in with the account supplied by your organiser.</p></div>
+    <section class="panel login-panel"><h2>Sign in</h2><form method="post">{% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form %}<div class="form-field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        <button type="submit" class="button full-width">Sign in</button>
+    </form></section>
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends 'assessment/base.html' %}
+{% block title %}Reopen assessment · {{ assessment.student.code }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'assessment' assignment.pk assessment.student.code %}">← Review assessment</a>
+<section class="panel narrow-panel"><p class="eyebrow">{{ assignment.problem }} · Marker {{ assignment.slot }}</p><h1>Reopen assessment for {{ assessment.student.code }}</h1>
+{% if assessment.submitted_at %}<p>The existing marks and comments will be kept. {{ assignment.user.username }} will be able to edit and submit the assessment again. The reopening and your reason will appear in its history.</p>{% endif %}
+{{ form.non_field_errors }}
+{% if assessment.submitted_at %}<form method="post">{% csrf_token %}{{ form.version }}{{ form.version.errors }}<div class="form-field">{{ form.reason.label_tag }}{{ form.reason }}{{ form.reason.errors }}</div><div class="form-actions"><a class="button secondary" href="{% url 'assessment' assignment.pk assessment.student.code %}">Cancel</a><button type="submit" class="button">Reopen for correction</button></div></form>{% else %}<p>This assessment is already open for editing.</p>{% endif %}
+</section>
+{% endblock %}

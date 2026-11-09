@@ -1,0 +1,28 @@
+{% extends 'assessment/base.html' %}
+{% block title %}{{ problem }} · Olympiad marking{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'dashboard' %}">← Your problems</a>
+<div class="page-heading">
+    <p class="eyebrow">Grade {{ problem.grade }}</p>
+    <h1>Problem {{ problem.letter }}</h1>
+    {% if oversight %}<p>Grade oversight · Open an assessment to review its marks and saved history.</p>
+    {% else %}<p>Your independent assessments · Your partner’s marks are hidden during marking.</p>{% endif %}
+</div>
+<div class="subtask-strip" aria-label="Marking scheme">
+    {% for task in subtasks %}<span><strong>{{ task.label }}</strong> {{ task.maximum|floatformat:'-2' }} marks · step {{ task.increment|floatformat:'-2' }}</span>
+    {% empty %}<span>No subtasks configured. Ask an organiser to configure the marking scheme.</span>{% endfor %}
+</div>
+<div class="panel table-scroll">
+    <table>
+        <thead><tr><th scope="col">Student code</th>{% for assignment in assignments %}<th scope="col">Marker {{ assignment.slot }} <span class="muted">{{ assignment.user.username }}</span></th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for row in rows %}
+        <tr><th scope="row" class="student-code">{{ row.student.code }}</th>
+            {% for cell in row.cells %}<td><a class="assessment-link" href="{% url 'assessment' cell.assignment.pk row.student.code %}"><span>{{ cell.status }}</span><span aria-hidden="true">→</span></a></td>{% endfor %}
+        </tr>
+        {% empty %}<tr><td colspan="3">No students in this grade. Import the student roster first.</td></tr>{% endfor %}
+        </tbody>
+    </table>
+</div>
+{% if not assignments %}<p>No markers assigned. An organiser can assign markers in Configuration.</p>{% endif %}
+{% endblock %}

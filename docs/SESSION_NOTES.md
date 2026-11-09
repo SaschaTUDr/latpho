@@ -1,4 +1,4 @@
-# Session handoff — 2026-11-08
+# Session handoff — 2026-11-09
 
 ## Working preferences
 
@@ -126,6 +126,85 @@
 
 ## Local environment and validation
 
+### Marking prototype
+
+- The user authorised the first local prototype. Capacity: at most 150 students,
+  four grades (9–12), five problems each, 40 markers, four grade coordinators,
+  1–3 organisers, and about 10 simultaneous moderators. Do not assume the two
+  marking sessions prevent overlap. Plan a later trial around 60 active users.
+- Marks are per subtask. Later reconciliation must compare every subtask, even
+  if totals match. Original independent marks must survive reconciliation and
+  moderation; amendments need author/time/reason and previous/new values.
+- There is no hosting account yet. The user is open to trying free hosting.
+  PythonAnywhere is a candidate for the Django trial; ByetHost advertises
+  PHP/MySQL rather than Python. Hosting, production database selection, backup
+  tooling, and concurrency/load testing remain a later stage.
+- `marking/` now contains an independent Django 5.2 application and requirements.
+  Local password accounts, explicit problem A/B assignments, subtask schemes,
+  independent marks/comments, drafts, submission locks and revision snapshots
+  are implemented. Server-side permissions guard direct GET and POST URLs.
+  Markers see their own assessments. Coordinators see all problems in their
+  grade; organisers see all grades. Oversight does not grant mark/comment editing rights.
+  Roles can be combined; broader oversight then permits viewing other markers.
+- Passwords are organiser-managed. The workspace password link and self-service
+  password-change routes were removed. Configuration now uses a superuser-only
+  AdminSite so markers/coordinators cannot use admin password endpoints even if
+  Staff status is enabled. Only an active organiser superuser can reset their
+  passwords through Configuration → Users. Global Organiser oversight alone
+  does not grant account management. Existing local credentials were retained.
+- Every save uses an atomic version check and records a complete snapshot.
+  Stale tabs cannot overwrite newer marks, including concurrent initial saves.
+  Zero differs from unmarked and explicit No submission; submission requires all
+  subtasks to be numeric or explicitly absent. Subtasks freeze at
+  the first saved assessment. Configuration and accounts are managed by a
+  superuser; assessments/history are read-only in Configuration.
+- After user feedback, each subtask has a No submission checkbox, stored as a
+  separate flag with a null mark. Unmarked, zero, and no submission remain
+  distinct in forms, read-only views and snapshots. Entirely absent assessments
+  show a dash total. Checking the box hides/disables the numeric input and
+  unticking restores its unsaved value. The database rejects absence plus a
+  numeric mark. Historical snapshots without the flag still display correctly.
+- Submission now opens a modal with Keep editing focused and Confirm submission
+  required. Without JavaScript, a server-rendered review page supplies the same
+  second step. Cancelling does not write an assessment or revision.
+- A grade coordinator can reopen a submitted assessment in their grade; an
+  organiser can reopen any submitted assessment. Reopening requires a reason,
+  retains the marks/comments and prior submitted snapshot, and appends an event
+  with actor, timestamp and reason. It increments the version so old forms stay
+  invalid. Only the original marker can edit and resubmit. Reasons are limited
+  to 1,000 characters. Both reopening and its audit snapshot are atomic.
+- Migration 0002 adds absence flags and revision actions/reasons and labels old
+  submitted snapshots appropriately. The local server was stopped before it ran;
+  a private ignored backup is `marking/db.sqlite3.backup-20261109T175422`.
+  All two existing demo assessments, six marks and three snapshots were checked
+  unchanged across the migration. Do not reset or reseed the user's demo data.
+- Shared/legacy student rosters can be imported with `marking/manage.py
+  import_students ...`; only codes are stored, and imports are additive.
+  `seed_demo` requires an empty database and never replaces accounts or marks.
+- The ignored local `marking/db.sqlite3` has 12 synthetic students, 20 problems,
+  three example subtasks each, 40 marker accounts, four coordinators, and an
+  organiser. Demo password: `Local-demo-2026!`. Usernames: `g9-a-a`, `g9-a-b`,
+  etc., `coordinator9` through `coordinator12`, and `organiser` (also superuser).
+  Do not publish these accounts. No real student records or marks were imported.
+- A local server was started at `http://127.0.0.1:8000/` with
+  `python -B marking/manage.py runserver 127.0.0.1:8000 --noreload` for review.
+  Check whether it is still running before restarting. See `marking/README.md`
+  for setup, accounts, settings, and a suggested manual walkthrough.
+- Validation: all 49 web tests pass, including denied password-change GET/POST
+  requests and successful organiser-superuser password resets. The 75 existing pipeline tests passed with
+  the initial prototype; pipeline code has not changed since that run.
+  Django checks and migration consistency checks passed. Firefox rendered the
+  mark-entry screen for visual inspection. An isolated Firefox/temporary-database
+  check exercised zero/absence, drafts, modal cancel/confirm, coordinator
+  reopening and restored editability; screenshots were inspected at desktop and
+  narrow widths. Preview files are temporary. The local HTTP login endpoint
+  returned 200. This is not a load test or a live deployment.
+- Next stage: comparison, agreement confirmation and moderation amendments.
+  PDF viewing, final grading and result export are also still pending. The user
+  requested this prototype checkpoint be committed on 2026-11-09; it is included
+  in the commit containing this handoff, titled "Add local prototype for
+  independent subtask marking". Check Git state before starting further work.
+
 The working virtual environment is outside the repository:
 
 ```sh
@@ -165,5 +244,5 @@ and this handoff. Check `git log` and `git status` for that commit and any newer
 edits. Generation was committed as `1ff0a62` (Add worksheet generation by session).
 Shared-roster support was committed as `533664b` (Share student roster parsing
 with worksheet generation). Both mailing stages, their tests, and documentation
-are included in the commit containing this handoff, titled "Add resumable
-student PDF mailing through Mutt". No push has been performed.
+were committed as `669a71a` (Add resumable student PDF mailing through Mutt).
+No push has been performed.

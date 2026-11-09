@@ -1,0 +1,22 @@
+{% extends 'assessment/base.html' %}
+{% block content %}
+<div class="page-heading">
+    <p class="eyebrow">Marking workspace</p>
+    <h1>Your problems</h1>
+    <p>Open a problem to enter marks or review marking progress.</p>
+</div>
+{% if cards %}
+<div class="problem-grid">
+    {% for card in cards %}
+    <a class="problem-card" href="{% url 'problem' card.problem.pk %}">
+        <div class="card-top"><span class="eyebrow">Grade {{ card.problem.grade }}</span><span class="badge">{% if card.oversight %}Oversight{% else %}Marker{% endif %}</span></div>
+        <h2>Problem {{ card.problem.letter }}</h2>
+        {% if card.problem.title %}<p>{{ card.problem.title }}</p>{% endif %}
+        <div class="card-bottom"><strong>{{ card.submitted }} / {{ card.expected }}</strong> assessments submitted <span>{{ card.maximum|floatformat:'-2' }} marks</span></div>
+    </a>
+    {% endfor %}
+</div>
+{% else %}
+<div class="panel empty-state"><h2>No problems assigned</h2><p>Ask an organiser to assign your problems or grade access.</p></div>
+{% endif %}
+{% endblock %}
